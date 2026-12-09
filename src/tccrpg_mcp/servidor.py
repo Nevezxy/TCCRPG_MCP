@@ -1,0 +1,302 @@
+"""
+Servidor MCP do TCC RPG: deixa uma IA (Claude, Cursor, Gemini CLI...) ler o
+Mundo de uma campanha e criar entidades nele, pela chave de integração.
+
+Decisões (ver `docs/PLANO_IA_MUNDO.md`, Etapa 3, no backend):
+
+- **Só lê e cria.** Não há ferramenta de editar nem de apagar; a chave também
+  não deixaria. Erro de criação se desfaz apagando na árvore do Mundo.
+- **`importar_no_mundo` simula por padrão.** O fluxo que as instruções pedem
+  é: simular → mostrar a prévia → gravar só depois do "sim" do usuário.
+- **As regras moram no backend.** Diretrizes, tipos e campos vêm da API
+  (`ler_diretrizes`), e a validação é a mesma da tela. Este servidor não
+  repete nenhuma regra: um erro de validação volta inteiro para a IA, que
+  se corrige com ele.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+
+from .cliente import ApiTccrpg, ErroDaApi, ErroDeConfiguracao
+from .texto import tiptap_para_texto
+
+INSTRUCOES = """\
+Este servidor conecta você ao TCC RPG, um app de campanhas de RPG de mesa.
+Use-o para consultar o Mundo de uma campanha (NPCs, locais, organizações,
+criaturas, sessões, missões...) e para criar entidades novas nele.
+
+Fluxo para criar:
+1. `listar_campanhas` para achar o id da campanha.
+2. `ler_diretrizes` antes do primeiro lote: diz as seções e os campos de cada
+   tipo e as regras de escala dos locais. Siga-as.
+3. `ler_arvore_do_mundo` / `buscar_no_mundo` para não duplicar o que existe e
+   para ligar o novo ao existente com {"tipo": ..., "id": ...}.
+4. `importar_no_mundo` com simular=true (o padrão). Corrija os erros que vierem.
+5. Mostre ao usuário o que será criado e peça confirmação.
+6. Só então `importar_no_mundo` com simular=false.
+Nunca grave sem a confirmação do usuário. Este servidor não edita nem apaga.
+"""
+
+FORMATO_DO_LOTE = """\
+Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
+
+{
+  "pastas": [ {"ref": "p-guilda", "nome": "Guilda das Sombras", "pasta_pai": "@outra-pasta"} ],
+  "entidades": [
+    {"ref": "docas", "tipo": "local",
+     "dados": {"nome": "Docas de Varenna", "pasta": "@p-guilda", "escala": 3,
+               "conteudo": "# Descrição\\nCais de pedra..."}},
+    {"ref": "ilsa", "tipo": "npc",
+     "dados": {"nome": "Ilsa Corvo", "pasta": "@p-guilda", "ocupacao": "Mestra da guilda", "localizacao": "@docas"}},
+    {"ref": "bruto", "tipo": "npc", "dados": {"nome": "Bruto"},
+     "ficha_ameaca": {"classe": "Guerreiro", "papel": "Servo", "nivel": "3"}}
+  ],
+  "conexoes": [
+    {"de": "@ilsa", "para": "@docas", "tipo": "Frequenta"},
+    {"de": "@bruto", "para": {"tipo": "organizacao", "id": 42}, "tipo": "Membro de"}
+  ]
+}
+
+- `ref` é um apelido temporário; "@ref" aponta para um item do mesmo lote.
+  Para algo que já existe, use {"tipo": "npc", "id": 12} (ids pela busca/árvore).
+- `tipo`: npc, local, organizacao, criatura, raca, divindade, sessao, missao,
+  evento, documento, itemcampanha, armacampanha, armaduracampanha,
+  tecnicacampanha, podercampanha, habilidadecampanha. (Imagem, mapa e canva
+  não são importáveis.)
+- O item só tem `ref`, `tipo`, `dados` e `ficha_ameaca`. Tudo o que é da
+  entidade vai em `dados`, inclusive a pasta: "pasta": "@ref-da-pasta".
+- `dados` são os campos da entidade (os mesmos da tela). `conteudo` é texto
+  com seções "# Título"; sem `conteudo`, a entidade nasce com as seções do tipo.
+- `ficha_ameaca` (npc e criatura) gera a ficha pelo Capítulo 9; se classe,
+  papel ou nível forem inválidos, o erro lista as opções.
+- `conexoes[].tipo` precisa ser um nome de `tipos_de_conexao`.
+- Hierarquia de locais: conexão "Contém" (maior → menor) ou "Fica em".
+"""
+
+# Detalhe de cada tipo importável. Espelha as rotas `<tipo>_detalhe` do
+# backend (`Campanha/urls.py`), que são as únicas que a chave lê.
+CAMINHO_DO_TIPO = {
+    "npc": "npcs",
+    "local": "locais",
+    "organizacao": "organizacoes",
+    "criatura": "criaturas",
+    "raca": "racas",
+    "divindade": "divindades",
+    "sessao": "sessoes",
+    "missao": "missoes",
+    "evento": "eventos",
+    "documento": "documentos",
+    "itemcampanha": "itens-campanha",
+    "armacampanha": "armas-campanha",
+    "armaduracampanha": "armaduras-campanha",
+    "tecnicacampanha": "tecnicas-campanha",
+    "podercampanha": "poderes-campanha",
+    "habilidadecampanha": "habilidades-campanha",
+}
+
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+
+LEITURA = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
+
+mcp = MCPServer(name="tccrpg", title="TCC RPG", instructions=INSTRUCOES)
+
+_api: ApiTccrpg | None = None
+
+
+def usar_api(api: ApiTccrpg | None) -> None:
+    """Troca o cliente (testes) ou o descarta (None: recria do ambiente)."""
+    global _api
+    _api = api
+
+
+def _cliente() -> ApiTccrpg:
+    # Criado na primeira chamada, e não ao importar: sem TCCRPG_TOKEN o
+    # servidor ainda sobe, e a IA recebe a explicação como erro da ferramenta
+    # (em vez de o cliente MCP mostrar só "servidor caiu").
+    global _api
+    if _api is None:
+        try:
+            _api = ApiTccrpg.do_ambiente()
+        except ErroDeConfiguracao as exc:
+            raise ToolError(str(exc)) from exc
+    return _api
+
+
+async def _get(caminho: str, params: dict[str, Any] | None = None) -> Any:
+    try:
+        return await _cliente().get(caminho, params)
+    except ErroDaApi as exc:
+        raise ToolError(str(exc)) from exc
+
+
+def _achatar(erros: Any, onde: str = "") -> list[tuple[str, str]]:
+    """Os erros do serializer vêm aninhados (`{"entidades[0].dados": {"nome":
+    [...]}}`). Achatados em `entidades[0].dados.nome: ...`, a IA acha o campo
+    sem ler um dicionário Python."""
+    if isinstance(erros, dict):
+        return [par for chave, valor in erros.items() for par in _achatar(valor, f"{onde}.{chave}" if onde else str(chave))]
+    if isinstance(erros, list):
+        if all(isinstance(e, str) for e in erros):
+            return [(onde, "; ".join(erros))]
+        return [par for i, valor in enumerate(erros) for par in _achatar(valor, f"{onde}[{i}]")]
+    return [(onde, str(erros))]
+
+
+@mcp.tool(annotations=LEITURA)
+async def listar_campanhas() -> list[dict[str, Any]]:
+    """Lista as campanhas que a chave alcança (id, nome, mestre, descrição).
+    Use o `id` nas outras ferramentas. Criar entidades exige ser mestre ou
+    moderador da campanha."""
+    campanhas = await _get("/campanha/")
+    return [
+        {
+            "id": c.get("id"),
+            "nome": c.get("nome"),
+            "mestre": (c.get("mestre_info") or {}).get("username"),
+            "descricao": (c.get("descricao") or "")[:300],
+        }
+        for c in campanhas
+    ]
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_arvore_do_mundo(campanha: int) -> dict[str, Any]:
+    """Todas as entidades do Mundo da campanha: tipo, id, nome e id da pasta.
+    Leve (sem conteúdo): use para ter o panorama e evitar duplicatas; para o
+    texto de uma entidade, `ler_entidade`."""
+    arvore = await _get(f"/campanha/{campanha}/arvore/")
+    entidades = [
+        {"tipo": e["tipo"], "id": e["id"], "nome": e["nome"], "pasta": e.get("pasta")}
+        for e in arvore.get("entidades", [])
+    ]
+    return {"total": len(entidades), "entidades": entidades}
+
+
+@mcp.tool(annotations=LEITURA)
+async def buscar_no_mundo(campanha: int, termo: str) -> list[dict[str, Any]]:
+    """Busca por nome e texto nas entidades da campanha. Devolve tipo, id,
+    nome e um trecho. Use antes de criar algo, para não duplicar, e para achar
+    o id de algo existente a que ligar o novo."""
+    termo = termo.strip()
+    if not termo:
+        raise ToolError("Informe um termo de busca.")
+    return await _get(f"/campanha/{campanha}/busca/", {"q": termo})
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_entidade(tipo: str, id: int) -> dict[str, Any]:
+    """Todos os campos de uma entidade do Mundo (inclusive `conteudo` e a
+    ficha). `tipo` é o da árvore/busca: npc, local, organizacao, criatura...
+    Imagem, mapa e canva não são lidos por aqui."""
+    caminho = CAMINHO_DO_TIPO.get(tipo)
+    if caminho is None:
+        raise ToolError(f'Tipo "{tipo}" não é lido por aqui. Use um de: {", ".join(CAMINHO_DO_TIPO)}.')
+    return await _get(f"/campanha/{caminho}/{id}/")
+
+
+@mcp.tool(annotations=LEITURA)
+async def tipos_de_conexao() -> list[dict[str, Any]]:
+    """Os nomes válidos para `conexoes[].tipo` na importação (ex.: "Membro de",
+    "Contém"), com o inverso de cada um. Não dá para inventar um tipo novo."""
+    tipos = await _get("/campanha/tipos-conexao/")
+    return [
+        {k: t.get(k) for k in ("id", "nome", "inverso_nome", "descricao") if k in t}
+        for t in tipos
+    ]
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_diretrizes() -> dict[str, Any]:
+    """As diretrizes de criação do projeto: o texto (como escrever cada tipo),
+    as seções e os campos estruturados de cada tipo e as regras de escala dos
+    locais. Leia antes do primeiro lote."""
+    return await _get("/campanha/ia/diretrizes/")
+
+
+@mcp.tool(annotations=LEITURA)
+async def listar_capitulos_do_manual() -> list[dict[str, Any]]:
+    """Capítulos do manual do sistema de RPG (perícias, DTs, habilidades,
+    ameaças...): id, título e ordem. Leia um com `ler_manual`."""
+    manual = await _get("/sistema/manual-rpg/")
+    return [
+        {"id": c["id"], "titulo": c["titulo"], "ordem": c.get("ordem")}
+        for c in manual.get("capitulos", [])
+    ]
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_manual(capitulo: str) -> dict[str, Any]:
+    """Texto de um capítulo do manual, em Markdown. `capitulo` é o id ou
+    parte do título (ex.: "Perícias")."""
+    capitulo = capitulo.strip()
+    if not _UUID.match(capitulo):
+        manual = await _get("/sistema/manual-rpg/")
+        achados = [c for c in manual.get("capitulos", []) if capitulo.lower() in c["titulo"].lower()]
+        if not achados:
+            titulos = ", ".join(c["titulo"] for c in manual.get("capitulos", []))
+            raise ToolError(f'Nenhum capítulo com "{capitulo}" no título. Capítulos: {titulos}.')
+        dados = achados[0]
+    else:
+        dados = await _get(f"/sistema/manual-rpg/capitulos/{capitulo}/")
+    return {"id": dados["id"], "titulo": dados["titulo"], "texto": tiptap_para_texto(dados.get("conteudo"))}
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def importar_no_mundo(campanha: int, lote: dict[str, Any], simular: bool = True) -> dict[str, Any]:
+    """Cria pastas, entidades e conexões no Mundo da campanha de uma vez (até
+    100 itens, tudo ou nada). Formato do lote: recurso `tccrpg://formato-do-lote`
+    (chaves `pastas`, `entidades`, `conexoes`; refs temporárias com "@ref").
+
+    Com simular=true (padrão) só valida e devolve a prévia, sem gravar.
+    Mostre a prévia ao usuário e só chame com simular=false depois que ele
+    confirmar. Exige chave com escopo "mundo" e ser mestre/moderador.
+
+    Se o lote tiver erros, eles voltam por item (ex.: "entidades[2].dados.nome"):
+    corrija e simule de novo."""
+    if not isinstance(lote, dict):
+        raise ToolError('O lote é um objeto com "pastas", "entidades" e "conexoes".')
+    corpo = {**lote, "simular": simular}
+    try:
+        resultado = await _cliente().post(f"/campanha/{campanha}/mundo/importar/", corpo)
+    except ErroDaApi as exc:
+        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
+            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
+            raise ToolError("O lote tem erros; nada foi gravado. Corrija e simule de novo:\n" + "\n".join(linhas)) from exc
+        raise ToolError(str(exc)) from exc
+    if simular:
+        resultado["proximo_passo"] = (
+            "Nada foi gravado. Mostre esta prévia ao usuário e, se ele confirmar, "
+            "chame de novo com simular=false."
+        )
+    return resultado
+
+
+@mcp.resource("tccrpg://formato-do-lote", name="formato-do-lote", mime_type="text/markdown",
+              description="Formato do lote de importação do Mundo, com exemplo.")
+def formato_do_lote() -> str:
+    return FORMATO_DO_LOTE
+
+
+@mcp.resource("tccrpg://diretrizes", name="diretrizes", mime_type="text/markdown",
+              description="Diretrizes de criação do TCC RPG (texto completo).")
+async def diretrizes() -> str:
+    dados = await _get("/campanha/ia/diretrizes/")
+    return str(dados.get("texto", ""))
+
+
+def main() -> None:
+    mcp.run()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,176 @@
+"""Ferramentas do MCP contra a API simulada (respx).
+
+O que importa testar aqui é o contrato com o backend (rotas, corpo, como os
+erros voltam para a IA); as regras em si são testadas no backend.
+"""
+
+import asyncio
+import json
+
+import httpx
+import pytest
+import respx
+from mcp.server.mcpserver.exceptions import ToolError
+
+from tccrpg_mcp import servidor
+from tccrpg_mcp.cliente import ApiTccrpg, ErroDeConfiguracao
+
+API = "http://api.test"
+CHAVE = "tccrpg_chave-de-teste"
+
+
+@pytest.fixture
+def api():
+    with respx.mock(base_url=API, assert_all_called=False) as mock:
+        servidor.usar_api(ApiTccrpg(API, CHAVE))
+        yield mock
+    servidor.usar_api(None)
+
+
+def chamar(nome, **argumentos):
+    resultado = asyncio.run(servidor.mcp.call_tool(nome, argumentos))
+    estruturado = resultado.structured_content
+    return estruturado.get("result", estruturado) if isinstance(estruturado, dict) else estruturado
+
+
+def test_manda_a_chave_no_cabecalho(api):
+    rota = api.get("/campanha/").respond(200, json=[])
+    chamar("listar_campanhas")
+    assert rota.calls.last.request.headers["Authorization"] == f"Token {CHAVE}"
+
+
+def test_listar_campanhas_resume(api):
+    api.get("/campanha/").respond(200, json=[
+        {"id": 7, "nome": "Varenna", "mestre_info": {"username": "rafa"}, "descricao": "x" * 500, "anotacoes": "segredo"},
+    ])
+    [campanha] = chamar("listar_campanhas")
+    assert campanha == {"id": 7, "nome": "Varenna", "mestre": "rafa", "descricao": "x" * 300}
+
+
+def test_arvore_sem_campos_de_desenho(api):
+    api.get("/campanha/7/arvore/").respond(200, json={"entidades": [
+        {"tipo": "npc", "id": 1, "nome": "Ilsa", "pasta": 3, "icone": "x", "cor": "#fff", "ordem": 0},
+    ]})
+    assert chamar("ler_arvore_do_mundo", campanha=7) == {
+        "total": 1, "entidades": [{"tipo": "npc", "id": 1, "nome": "Ilsa", "pasta": 3}],
+    }
+
+
+def test_busca_passa_o_termo(api):
+    rota = api.get("/campanha/7/busca/").respond(200, json=[{"tipo": "local", "id": 2, "nome": "Docas", "snippet": ""}])
+    assert chamar("buscar_no_mundo", campanha=7, termo="  docas ")[0]["nome"] == "Docas"
+    assert rota.calls.last.request.url.params["q"] == "docas"
+
+
+def test_busca_vazia_nem_chama_a_api(api):
+    with pytest.raises(ToolError, match="termo"):
+        chamar("buscar_no_mundo", campanha=7, termo="  ")
+
+
+@pytest.mark.parametrize("tipo,caminho", [("npc", "npcs"), ("local", "locais"), ("itemcampanha", "itens-campanha")])
+def test_ler_entidade_usa_a_rota_do_tipo(api, tipo, caminho):
+    api.get(f"/campanha/{caminho}/5/").respond(200, json={"id": 5, "nome": "X"})
+    assert chamar("ler_entidade", tipo=tipo, id=5)["id"] == 5
+
+
+def test_ler_entidade_de_tipo_nao_importavel(api):
+    with pytest.raises(ToolError, match="mapa"):
+        chamar("ler_entidade", tipo="mapa", id=1)
+
+
+def test_manual_por_titulo_vira_texto(api):
+    conteudo = {"type": "doc", "content": [
+        {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "DT"}]},
+        {"type": "paragraph", "content": [{"type": "text", "text": "Fácil é 10."}]},
+        {"type": "bulletList", "content": [
+            {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Difícil: 20"}]}]},
+        ]},
+    ]}
+    api.get("/sistema/manual-rpg/").respond(200, json={"capitulos": [
+        {"id": "a", "titulo": "Introdução", "ordem": 1, "conteudo": {}},
+        {"id": "b", "titulo": "Perícias e Testes", "ordem": 2, "conteudo": conteudo},
+    ]})
+    capitulo = chamar("ler_manual", capitulo="perícias")
+    assert capitulo["titulo"] == "Perícias e Testes"
+    assert capitulo["texto"] == "## DT\n\nFácil é 10.\n\n- Difícil: 20"
+
+
+def test_manual_titulo_inexistente_lista_os_capitulos(api):
+    api.get("/sistema/manual-rpg/").respond(200, json={"capitulos": [{"id": "a", "titulo": "Introdução"}]})
+    with pytest.raises(ToolError, match="Introdução"):
+        chamar("ler_manual", capitulo="Magia")
+
+
+def test_importar_simula_por_padrao(api):
+    rota = api.post("/campanha/7/mundo/importar/").respond(200, json={
+        "simulado": True, "criados": {"ilsa": {"tipo": "npc", "id": None, "nome": "Ilsa"}}, "conexoes": 0, "avisos": [],
+    })
+    lote = {"entidades": [{"ref": "ilsa", "tipo": "npc", "dados": {"nome": "Ilsa"}}]}
+    resultado = chamar("importar_no_mundo", campanha=7, lote=lote)
+    assert json.loads(rota.calls.last.request.content) == {**lote, "simular": True}
+    assert resultado["simulado"] is True
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_importar_de_verdade(api):
+    rota = api.post("/campanha/7/mundo/importar/").respond(201, json={"simulado": False, "criados": {}, "conexoes": 0, "avisos": []})
+    resultado = chamar("importar_no_mundo", campanha=7, lote={"entidades": []}, simular=False)
+    assert json.loads(rota.calls.last.request.content)["simular"] is False
+    assert "proximo_passo" not in resultado
+
+
+def test_erros_do_lote_voltam_por_item(api):
+    api.post("/campanha/7/mundo/importar/").respond(400, json={"erros": {
+        "entidades[0].dados": {"nome": ["Este campo é obrigatório."], "ficha": {"lists": ["Precisa ser objeto."]}},
+        "conexoes[0].tipo": ['Tipo de conexão "Odeia" não existe.'],
+    }})
+    with pytest.raises(ToolError) as erro:
+        chamar("importar_no_mundo", campanha=7, lote={"entidades": [{}]})
+    mensagem = str(erro.value)
+    assert "nada foi gravado" in mensagem
+    assert "entidades[0].dados.nome: Este campo é obrigatório." in mensagem
+    assert "entidades[0].dados.ficha.lists: Precisa ser objeto." in mensagem
+    assert 'conexoes[0].tipo: Tipo de conexão "Odeia" não existe.' in mensagem
+
+
+@pytest.mark.parametrize("status,trecho", [
+    (401, "chave de integração foi recusada"),
+    (403, "mestre ou um moderador"),
+    (429, "60 por hora"),
+    (502, "Tente de novo em instantes"),
+])
+def test_erros_http_viram_mensagem_para_a_ia(api, status, trecho):
+    api.post("/campanha/7/mundo/importar/").respond(status, json={})
+    with pytest.raises(ToolError, match=trecho):
+        chamar("importar_no_mundo", campanha=7, lote={})
+
+
+def test_api_fora_do_ar(api):
+    api.get("/campanha/").mock(side_effect=httpx.ConnectError("recusada"))
+    with pytest.raises(ToolError, match="Não consegui falar"):
+        chamar("listar_campanhas")
+
+
+def test_sem_chave_explica_onde_criar(monkeypatch):
+    servidor.usar_api(None)
+    monkeypatch.delenv("TCCRPG_TOKEN", raising=False)
+    with pytest.raises(ToolError, match="Perfil → Integrações"):
+        chamar("listar_campanhas")
+
+
+def test_chave_sem_prefixo_e_recusada():
+    with pytest.raises(ErroDeConfiguracao, match="tccrpg_"):
+        ApiTccrpg(API, "eyJ-um-jwt-colado-por-engano")
+
+
+def test_so_le_e_importa():
+    """Nenhuma ferramenta de editar ou apagar (plano, Etapa 3)."""
+    ferramentas = asyncio.run(servidor.mcp.list_tools())
+    gravam = {t.name for t in ferramentas if not (t.annotations and t.annotations.read_only_hint)}
+    assert gravam == {"importar_no_mundo"}
+    assert not any(p in t.name for t in ferramentas for p in ("excluir", "apagar", "editar", "deletar"))
+
+
+def test_recurso_formato_do_lote():
+    [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://formato-do-lote"))
+    assert '"entidades"' in conteudo.content
