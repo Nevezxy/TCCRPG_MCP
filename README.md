@@ -21,6 +21,7 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `ler_diretrizes` | Seções, campos e regras de escala de cada tipo | não |
 | `listar_capitulos_do_manual` / `ler_manual` | Regras do sistema | não |
 | `importar_no_mundo` | Cria pastas, entidades e conexões (até 100, tudo ou nada) | só com `simular=false` |
+| `importar_personagem` | Cria um personagem seu (ficha TCC) com atributos, perícias, itens, armas, técnicas, poderes e habilidades | só com `simular=false` |
 
 **Não há ferramenta de editar nem de apagar**, e a chave também não deixaria:
 ela não acessa conta, assinatura nem pagamento. Algo criado errado se apaga
@@ -153,6 +154,7 @@ Exemplos de pedido:
 - "Na campanha Varenna, crie a taverna Javali Bêbado no bairro das Docas, com
   o dono e dois frequentadores."
 - "Crie 5 criaturas de nível 3 para a floresta de Umbral, com ficha de ameaça."
+- "Crie uma ladra nível 3 para eu jogar em Varenna, com adaga e corda."
 - "O que o manual diz sobre DT de perícias?"
 
 A IA sempre simula primeiro e mostra o que vai criar. Se a prévia estiver

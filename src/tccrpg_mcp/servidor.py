@@ -29,7 +29,9 @@ from .texto import tiptap_para_texto
 INSTRUCOES = """\
 Este servidor conecta você ao TCC RPG, um app de campanhas de RPG de mesa.
 Use-o para consultar o Mundo de uma campanha (NPCs, locais, organizações,
-criaturas, sessões, missões...) e para criar entidades novas nele.
+criaturas, sessões, missões...) e para criar entidades novas nele. Também
+cria personagens (fichas de jogador) com `importar_personagem`, no mesmo
+esquema: simular, mostrar, confirmar, gravar.
 
 Fluxo para criar:
 1. `listar_campanhas` para achar o id da campanha.
@@ -283,6 +285,73 @@ async def importar_no_mundo(campanha: int, lote: dict[str, Any], simular: bool =
             "chame de novo com simular=false."
         )
     return resultado
+
+
+FORMATO_DO_PERSONAGEM = """\
+Personagem (`importar_personagem`), ficha TCC. Até 100 linhas filhas; tudo ou nada.
+
+{
+  "personagem": {"nome": "Ilsa", "nivel": 3, "raca": "Humana", "origem": "Docas",
+                 "aparencia": "...", "personalidade": "...", "historia": "..."},
+  "atributos": {"Agi": 3, "For": 1, "Int": 2, "Pre": 2, "Vig": 1},
+  "pericias": {"Furtividade": 2, "Enganação": 1},
+  "itens": [{"nome": "Corda", "quantidade": 1, "peso": 1}],
+  "armas": [{"nome": "Adaga", "dano": "1d4", "tipo_dano": "Perfurante", "alcance": "Adjacente"}],
+  "armaduras": [{"nome": "Couro", "defesa": 2}],
+  "tecnicas": [{"nome": "...", "descricao": "...", "mecanica": "...", "limitacoes": "..."}],
+  "poderes": [{"nome": "...", "descricao": "...", "custo": 1, "tag": "..."}],
+  "habilidades": [{"nome": "...", "descricao": "...", "custo": 2, "nivel": 1, "execucao": "1 Ação",
+                   "alcance": "Curto", "alvo_area": "Um Alvo", "duracao": "Instantânea", "resistencia": "Nenhuma"}],
+  "campanha": 12
+}
+
+- Atributos da ficha TCC: Agi, For, Int, Pre, Vig. Perícias: as da ficha (Acrobacia,
+  Atletismo, Furtividade, Percepção...); valor = treinamento. Nome fora da ficha é erro,
+  e o erro lista os nomes válidos.
+- Cada parte aceita só os campos do exemplo (e peso/valor/qualidade/consumivel nos
+  itens, armas e armaduras; ataque/dano_extra/margem_critico/critico/empunhadura nas
+  armas). Imagens, bônus e automações se acertam no app depois.
+- `campanha` é opcional: id de uma campanha de que a pessoa participa.
+- Para valores de atributos, perícias, custo e balanceamento, consulte o manual
+  (`ler_manual`, Capítulo 1 em diante).
+"""
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def importar_personagem(ficha: dict[str, Any], simular: bool = True) -> dict[str, Any]:
+    """Cria um personagem do usuário (ficha TCC) com atributos, perícias, itens,
+    armas, armaduras, técnicas, poderes e habilidades de uma vez, tudo ou nada.
+    Formato: recurso `tccrpg://formato-do-personagem`.
+
+    Com simular=true (padrão) só valida, sem gravar. Mostre a prévia ao
+    usuário e só chame com simular=false depois que ele confirmar. Conta no
+    limite de personagens do plano. Exige chave com escopo "mundo"."""
+    if not isinstance(ficha, dict):
+        raise ToolError('A ficha é um objeto com "personagem" e, se quiser, "atributos", "pericias", "itens"...')
+    corpo = {**ficha, "simular": simular}
+    try:
+        resultado = await _cliente().post("/personagem/importar/", corpo)
+    except ErroDaApi as exc:
+        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
+            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
+            raise ToolError("A ficha tem erros; nada foi gravado. Corrija e simule de novo:\n" + "\n".join(linhas)) from exc
+        raise ToolError(str(exc)) from exc
+    if simular:
+        resultado["proximo_passo"] = (
+            "Nada foi gravado. Mostre esta prévia ao usuário e, se ele confirmar, "
+            "chame de novo com simular=false."
+        )
+    return resultado
+
+
+@mcp.resource("tccrpg://formato-do-personagem", name="formato-do-personagem", mime_type="text/markdown",
+              description="Formato da ficha de personagem para importar, com exemplo.")
+def formato_do_personagem() -> str:
+    return FORMATO_DO_PERSONAGEM
 
 
 @mcp.resource("tccrpg://formato-do-lote", name="formato-do-lote", mime_type="text/markdown",
