@@ -31,9 +31,9 @@ também funciona: veja "Sem o conector" no fim.
 7. **Gravar** só depois do "sim": `simular=false`. Depois, diga o que foi
    criado e onde achar.
 
-Nunca grave sem confirmação. Não há como editar nem apagar pelo conector: se o
-mestre quiser mudar algo já criado, ele edita no app (a árvore do Mundo tem
-exclusão em lote).
+Nunca grave sem confirmação. O Mundo não se edita nem se apaga pelo conector:
+se o mestre quiser mudar algo já criado, ele edita no app (a árvore do Mundo
+tem exclusão em lote). Fichas de personagem são a exceção (abaixo).
 
 ## Escrevendo cada entidade
 
@@ -100,6 +100,22 @@ gravar.
   acabou, explique ao usuário em vez de tentar de novo.
 - `campanha` opcional põe o personagem numa campanha de que a pessoa participa.
 - NPC do mestre é entidade do Mundo (`importar_no_mundo`), não personagem.
+
+### Ler e editar fichas
+
+`listar_personagens` e `ler_personagem` mostram as fichas **do próprio
+usuário**, com o `id` de cada linha. `editar_personagem` muda uma delas, tudo
+ou nada, com o mesmo fluxo: simular, mostrar o antes → depois, confirmar,
+gravar.
+
+- Leia a ficha antes de editar e use os ids dela; nunca adivinhe um id.
+- Mande só o que muda. Para trocar uma arma de dano, `alterar` com o id; não
+  remova e adicione de novo (a linha perderia bônus e ajustes feitos no app).
+- `remover` apaga de vez. Na prévia, liste o que será removido pelo nome.
+- `editavel: false` (D&D ou ficha arquivada pelo plano): explique e pare.
+- Erro de permissão ao editar = a conexão não tem "edição das suas fichas".
+  Diga ao usuário para reconectar marcando essa opção (Perfil → Integrações).
+- Subir de nível: confira no manual o que o nível dá antes de propor números.
 
 ## Pastas
 
