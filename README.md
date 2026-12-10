@@ -25,13 +25,16 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `importar_personagem` | Cria um personagem seu (ficha TCC) com atributos, perícias, itens, armas, técnicas, poderes e habilidades | só com `simular=false` |
 | `listar_personagens` / `ler_personagem` | Suas fichas, inteiras, com o id de cada linha | não |
 | `editar_personagem` | Muda campos, atributos, perícias, status e adiciona/altera/remove itens, armas, técnicas... de uma ficha sua (tudo ou nada) | só com `simular=false`; exige o escopo "fichas" |
+| `editar_mundo` | Muda campos e seções do texto, liga/desliga conexões e apaga entidades do Mundo (tudo ou nada; apagar vai para a lixeira) | só com `simular=false`; exige o escopo "edicao" |
+| `ver_lixeira` / `restaurar_da_lixeira` | O que foi apagado nos últimos 30 dias, e trazer de volta com os mesmos ids | restaurar, sim; exige o escopo "edicao" |
 
-**O Mundo não se edita nem se apaga por aqui**, e a chave também não deixaria;
-ela também não acessa conta, assinatura nem pagamento. Algo criado errado se
-apaga na árvore do Mundo, que tem exclusão em lote. A exceção são as **suas
-fichas**: `editar_personagem` só funciona se, ao conectar (ou criar a chave),
-você marcar "edição das suas fichas". Fichas de outros jogadores, de D&D ou
-arquivadas pelo plano não se editam.
+Cada poder é uma opção que **você** marca ao conectar (ou ao criar a chave):
+"edição das suas fichas" libera `editar_personagem`; "editar e apagar no
+Mundo" libera `editar_mundo` e a restauração. Sem marcar, a chave recusa.
+**Nada se apaga de vez por aqui**: o que `editar_mundo` apaga (com as
+conexões e notas que iam junto) fica 30 dias na lixeira da campanha, que o
+mestre também vê no app. A chave não acessa conta, assinatura nem pagamento;
+fichas de outros jogadores, de D&D ou arquivadas pelo plano não se editam.
 
 ## Jeito mais fácil: conector online (sem instalar nada)
 
@@ -64,7 +67,9 @@ No TCC RPG: **Perfil → Integrações → Chaves manuais → Nova chave**.
 
 - **O que a chave pode fazer**: "Leitura e criação no Mundo" para criar;
   "Leitura, criação no Mundo e edição das suas fichas" para a IA também
-  mexer nas suas fichas; "Só leitura" se a IA só vai consultar.
+  mexer nas suas fichas; "Tudo acima e editar/apagar no Mundo (com
+  lixeira)" para ela também mudar o que já existe; "Só leitura" se a IA só
+  vai consultar.
 - **Campanhas**: todas, ou só as que você escolher.
 - Copie a chave (`tccrpg_...`): ela aparece **uma vez só**. Guarde como senha.
 

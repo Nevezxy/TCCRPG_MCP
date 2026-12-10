@@ -4,12 +4,14 @@ Mundo de uma campanha e criar entidades nele, pela chave de integração.
 
 Decisões (ver `docs/PLANO_IA_MUNDO.md`, Etapa 3, no backend):
 
-- **O Mundo só se lê e se cria.** Não há ferramenta de editar nem de apagar
-  entidades; a chave também não deixaria. Erro de criação se desfaz apagando
-  na árvore do Mundo.
-- **A ficha do próprio usuário se edita** (`editar_personagem`, Etapa 1c),
-  só com o escopo "fichas", que a pessoa marca à parte ao conectar. É a única
-  ferramenta marcada como destrutiva: remove linhas da ficha.
+- **Cada poder é um degrau que a pessoa marca ao conectar.** Ler e criar
+  (escopo "mundo"); editar as próprias fichas (`editar_personagem`, escopo
+  "fichas"); editar e apagar no Mundo (`editar_mundo`, escopo "edicao"). Sem
+  o degrau, a chave recusa a rota no backend, não aqui.
+- **Apagar no Mundo nunca é definitivo.** `editar_mundo` manda o que apaga
+  para a lixeira da campanha (30 dias), e `restaurar_da_lixeira` traz de
+  volta com os mesmos ids. As ferramentas que mudam ou removem algo são as
+  únicas marcadas como destrutivas.
 - **`importar_no_mundo` simula por padrão.** O fluxo que as instruções pedem
   é: simular → mostrar a prévia → gravar só depois do "sim" do usuário.
 - **As regras moram no backend.** Diretrizes, tipos e campos vêm da API
@@ -53,7 +55,14 @@ Nunca grave sem a confirmação do usuário.
 Fichas de personagem do próprio usuário: `listar_personagens`,
 `ler_personagem` e `editar_personagem` (simular, mostrar o antes → depois,
 confirmar, gravar). Editar exige que a conexão tenha a permissão "edição das
-suas fichas". O Mundo da campanha não se edita nem se apaga por aqui.
+suas fichas".
+
+Mudar ou apagar o que já existe no Mundo: `ler_entidade` (traz os campos,
+o texto com as seções e as conexões com id), depois `editar_mundo` com
+simular=true, mostrar o antes → depois e o que será apagado, confirmar,
+gravar. Apagar vai para a lixeira da campanha: `ver_lixeira` e
+`restaurar_da_lixeira` desfazem. Exige a permissão "editar e apagar no
+Mundo". Nunca apague sem o usuário ter pedido.
 """
 
 
@@ -378,6 +387,79 @@ async def editar_personagem(id: int, mudancas: dict[str, Any], simular: bool = T
             "chame de novo com simular=false."
         )
     return resultado
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def editar_mundo(campanha: int, mudancas: dict[str, Any], simular: bool = True) -> dict[str, Any]:
+    """Muda, liga/desliga e apaga o que já existe no Mundo, tudo ou nada.
+    Leia antes com `ler_entidade` (campos, seções do texto e conexões com id).
+    Só mande o que muda:
+
+    {"alterar": [{"tipo": "npc", "id": 12,
+                  "dados": {"ocupacao": "Espiã", "localizacao": 7},
+                  "secoes": {"Segredos": "Novo texto da seção.", "Ganchos": null}}],
+     "conexoes": {"adicionar": [{"de": {"tipo": "npc", "id": 12},
+                                 "para": {"tipo": "organizacao", "id": 3},
+                                 "tipo": "Membro de"}],
+                  "remover": [45]},
+     "apagar": [{"tipo": "local", "id": 9}]}
+
+    - `dados`: campos da entidade (os mesmos da criação). Imagens não mudam
+      por aqui.
+    - `secoes`: troca só aquela seção (`# Título`) do texto; null a remove;
+      título que não existe vira seção nova no fim. Prefira isto a reescrever
+      `dados.conteudo` inteiro.
+    - `apagar` e `conexoes.remover` mandam para a lixeira da campanha, com
+      tudo o que vai junto (conexões, notas): a prévia diz o quê.
+
+    Com simular=true (padrão) nada é gravado: a resposta traz o antes → depois
+    de cada campo e o que seria apagado. Mostre isso ao usuário e só chame com
+    simular=false depois que ele confirmar. Exige conexão com permissão de
+    "editar e apagar no Mundo"."""
+    if not isinstance(mudancas, dict):
+        raise ToolError('As mudanças são um objeto, como {"alterar": [...], "apagar": [...]}.')
+    corpo = {**mudancas, "simular": simular}
+    try:
+        resultado = await _cliente().post(f"/campanha/{campanha}/mundo/editar/", corpo)
+    except ErroDaApi as exc:
+        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
+            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
+            raise ToolError("A edição tem erros; nada foi gravado. Corrija e simule de novo:\n" + "\n".join(linhas)) from exc
+        raise ToolError(str(exc)) from exc
+    if simular:
+        resultado["proximo_passo"] = (
+            "Nada foi gravado. Mostre estas mudanças (e o que seria apagado) ao usuário e, "
+            "se ele confirmar, chame de novo com simular=false."
+        )
+    return resultado
+
+
+@mcp.tool(annotations=LEITURA)
+async def ver_lixeira(campanha: int) -> dict[str, Any]:
+    """O que foi apagado no Mundo da campanha e ainda pode voltar: id do item
+    na lixeira, tipo, nome, o que foi junto, quando e por quem. Some de vez
+    depois de `dias_na_lixeira`. Só o mestre vê."""
+    return await _get(f"/campanha/{campanha}/lixeira/")
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def restaurar_da_lixeira(campanha: int, item: int) -> dict[str, Any]:
+    """Traz de volta um item da lixeira (`item` é o id de `ver_lixeira`), com
+    os mesmos ids, conexões e notas. O que dependia de algo apagado de vez
+    nesse meio-tempo volta sem a referência, e a resposta avisa. Exige
+    conexão com permissão de "editar e apagar no Mundo"."""
+    try:
+        return await _cliente().post(f"/campanha/{campanha}/lixeira/{item}/restaurar/", {})
+    except ErroDaApi as exc:
+        raise ToolError(str(exc)) from exc
 
 
 @mcp.resource("tccrpg://formato-do-personagem", name="formato-do-personagem", mime_type="text/markdown",

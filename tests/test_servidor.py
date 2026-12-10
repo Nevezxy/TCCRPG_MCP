@@ -164,18 +164,20 @@ def test_chave_sem_prefixo_e_recusada():
         ApiTccrpg(API, "eyJ-um-jwt-colado-por-engano")
 
 
-def test_so_le_cria_e_edita_fichas():
-    """O Mundo só se lê e se cria (plano, Etapa 3): nada de editar nem apagar
-    entidades. A única que altera é `editar_personagem` (Etapa 1c), marcada
-    como destrutiva para o cliente pedir confirmação; as que gravam simulam
-    por padrão."""
+def test_ferramentas_que_mudam_algo():
+    """O que grava simula por padrão; o que muda ou remove o que existe é
+    marcado como destrutivo (o cliente pede confirmação). Apagar no Mundo só
+    existe dentro de `editar_mundo`, que manda para a lixeira: nenhuma
+    ferramenta apaga de vez."""
     ferramentas = {t.name: t for t in asyncio.run(servidor.mcp.list_tools())}
     gravam = {n for n, t in ferramentas.items() if not (t.annotations and t.annotations.read_only_hint)}
-    assert gravam == {"importar_no_mundo", "importar_personagem", "editar_personagem"}
-    assert {n for n in gravam if ferramentas[n].annotations.destructive_hint} == {"editar_personagem"}
+    assert gravam == {
+        "importar_no_mundo", "importar_personagem", "editar_personagem", "editar_mundo", "restaurar_da_lixeira",
+    }
+    destrutivas = {n for n in gravam if ferramentas[n].annotations.destructive_hint}
+    assert destrutivas == {"editar_personagem", "editar_mundo"}
     assert not any(p in n for n in ferramentas for p in ("excluir", "apagar", "deletar"))
-    assert [n for n in ferramentas if "editar" in n] == ["editar_personagem"]
-    for nome in gravam:
+    for nome in gravam - {"restaurar_da_lixeira"}:
         assert ferramentas[nome].input_schema["properties"]["simular"]["default"] is True
 
 
@@ -266,3 +268,30 @@ def test_editar_personagem_erros_por_caminho(api):
         chamar("editar_personagem", id=7, mudancas={"armas": {"alterar": [{"id": 32, "dano": "1d6"}]}})
     assert "nada foi gravado" in str(erro.value)
     assert "armas.alterar[0]: 32 não é um id" in str(erro.value)
+
+
+def test_editar_mundo_simula_por_padrao(api):
+    rota = api.post("/campanha/3/mundo/editar/").respond(200, json={
+        "simulado": True, "alterados": [], "conexoes": {"adicionadas": 0, "removidas": []},
+        "apagados": [{"tipo": "npc", "id": 12, "nome": "Ilsa", "vai_junto": "1 conexão", "lixeira_id": None}],
+        "avisos": [],
+    })
+    resultado = chamar("editar_mundo", campanha=3, mudancas={"apagar": [{"tipo": "npc", "id": 12}]})
+    assert json.loads(rota.calls.last.request.content) == {"apagar": [{"tipo": "npc", "id": 12}], "simular": True}
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_editar_mundo_erros_por_caminho(api):
+    api.post("/campanha/3/mundo/editar/").respond(400, json={"erros": {"alterar[0].dados.foto": ['"foto" imagens não mudam por aqui.']}})
+    with pytest.raises(ToolError) as erro:
+        chamar("editar_mundo", campanha=3, mudancas={"alterar": [{"tipo": "npc", "id": 1, "dados": {"foto": "x"}}]})
+    assert "nada foi gravado" in str(erro.value)
+    assert "alterar[0].dados.foto" in str(erro.value)
+
+
+def test_lixeira(api):
+    api.get("/campanha/3/lixeira/").respond(200, json={"dias_na_lixeira": 30, "itens": [{"id": 5, "nome": "Ilsa"}]})
+    rota = api.post("/campanha/3/lixeira/5/restaurar/").respond(200, json={"restaurado": {"tipo": "npc", "id": 12}, "avisos": []})
+    assert chamar("ver_lixeira", campanha=3)["itens"][0]["id"] == 5
+    assert chamar("restaurar_da_lixeira", campanha=3, item=5)["restaurado"]["id"] == 12
+    assert rota.called
