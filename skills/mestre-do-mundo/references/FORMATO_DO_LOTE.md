@@ -33,7 +33,9 @@ Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
 - `dados` são os campos da entidade (os mesmos da tela). `conteudo` é texto
   com seções "# Título"; sem `conteudo`, a entidade nasce com as seções do tipo.
 - `ficha_ameaca` (npc e criatura) gera a ficha pelo Capítulo 9; se classe,
-  papel ou nível forem inválidos, o erro lista as opções.
+  papel ou nível forem inválidos, o erro lista as opções. Com `"ajustes"`
+  (substituir/adicionar/remover) a ameaça vira personalizada; ou escreva a
+  ficha inteira em `dados.ficha` (não os dois). Ver `FORMATO_DA_FICHA.md`.
 - `conexoes[].tipo`: prefira um nome de `tipos_de_conexao`. Um nome novo cria
   um tipo novo, para todas as campanhas: avise o usuário na prévia.
 - Hierarquia de locais: conexão "Contém" (maior → menor) ou "Fica em", só

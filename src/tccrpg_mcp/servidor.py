@@ -244,6 +244,9 @@ async def importar_no_mundo(campanha: int, lote: dict[str, Any], simular: bool =
     """Cria pastas, entidades e conexões no Mundo da campanha de uma vez (até
     100 itens, tudo ou nada). Formato do lote: recurso `tccrpg://formato-do-lote`
     (chaves `pastas`, `entidades`, `conexoes`; refs temporárias com "@ref").
+    NPC e criatura de combate: `ficha_ameaca` (Capítulo 9) com `ajustes`
+    opcionais para personalizar, ou a ficha inteira em `dados.ficha`; formato
+    e opções exatas no recurso `tccrpg://formato-da-ficha`.
 
     Com simular=true (padrão) só valida e devolve a prévia, sem gravar.
     Mostre a prévia ao usuário e só chame com simular=false depois que ele
@@ -413,6 +416,9 @@ async def editar_mundo(campanha: int, mudancas: dict[str, Any], simular: bool = 
     - `secoes`: troca só aquela seção (`# Título`) do texto; null a remove;
       título que não existe vira seção nova no fim. Prefira isto a reescrever
       `dados.conteudo` inteiro.
+    - `ajustes_ficha` (npc/criatura): muda a ficha de combate sem reescrevê-la,
+      com `substituir` / `adicionar` / `remover` (recurso
+      `tccrpg://formato-da-ficha`); a prévia lista cada mudança.
     - `apagar` e `conexoes.remover` mandam para a lixeira da campanha, com
       tudo o que vai junto (conexões, notas): a prévia diz o quê.
 
@@ -474,6 +480,12 @@ def formato_do_lote() -> str:
     return FORMATO_DO_LOTE
 
 
+@mcp.resource("tccrpg://formato-da-ficha", name="formato-da-ficha", mime_type="text/markdown",
+              description="Formato da ficha de NPC/criatura: ajustes da ameaça e ficha inteira, com as opções exatas.")
+def formato_da_ficha() -> str:
+    return FORMATO_DA_FICHA
+
+
 @mcp.resource("tccrpg://diretrizes", name="diretrizes", mime_type="text/markdown",
               description="Diretrizes de criação do TCC RPG (texto completo).")
 async def diretrizes() -> str:
@@ -493,6 +505,7 @@ def _pasta_do_guia() -> Path:
 # O formato do lote mora na skill (references/FORMATO_DO_LOTE.md): a mesma
 # página serve ao conector, à skill instalada e ao pacote sem conector.
 FORMATO_DO_LOTE = (_pasta_do_guia() / "references" / "FORMATO_DO_LOTE.md").read_text(encoding="utf-8")
+FORMATO_DA_FICHA = (_pasta_do_guia() / "references" / "FORMATO_DA_FICHA.md").read_text(encoding="utf-8")
 
 
 def texto_do_guia() -> str:
