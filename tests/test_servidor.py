@@ -6,6 +6,7 @@ erros voltam para a IA); as regras em si são testadas no backend.
 
 import asyncio
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -212,3 +213,26 @@ def test_guia_de_criacao_vem_da_skill():
     assert ferramenta.annotations.read_only_hint
     [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://guia-de-criacao"))
     assert conteudo.content == servidor.texto_do_guia()
+
+
+def test_formato_do_lote_vem_da_skill():
+    """Fonte única: o recurso do conector e a skill são o mesmo arquivo."""
+    [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://formato-do-lote"))
+    assert conteudo.content == servidor.FORMATO_DO_LOTE
+    assert "references/FORMATO_DO_LOTE.md" in servidor.texto_do_guia()
+
+
+def test_empacotar_skill(tmp_path):
+    import importlib.util, zipfile
+    spec = importlib.util.spec_from_file_location("empacotar", Path(__file__).parents[1] / "scripts" / "empacotar_skill.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    diretrizes = tmp_path / "d.md"
+    diretrizes.write_text("# Diretrizes de teste", encoding="utf-8")
+    saida = tmp_path / "skill.zip"
+    modulo.empacotar(saida, diretrizes)
+    with zipfile.ZipFile(saida) as zip_:
+        nomes = set(zip_.namelist())
+        assert {"mestre-do-mundo/SKILL.md", "mestre-do-mundo/references/FORMATO_DO_LOTE.md",
+                "mestre-do-mundo/references/DIRETRIZES.md"} <= nomes
+        assert zip_.read("mestre-do-mundo/SKILL.md").startswith(b"---\nname: mestre-do-mundo")

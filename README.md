@@ -180,17 +180,32 @@ boa, responda "pode gravar".
 a escala dos locais e como escolher classe, papel e nível das ameaças. Não
 grava nada sozinha: usa as ferramentas deste servidor.
 
-**Não precisa instalar**: o conector entrega este mesmo texto pela ferramenta
-`ler_guia_de_criacao`, e as instruções do servidor pedem que a IA o leia
-antes de criar. Instalar ainda ajuda no Claude, que então carrega a skill
-sozinho, mesmo antes de pensar no conector:
+**Com o conector, não precisa instalar**: ele entrega este mesmo texto pela
+ferramenta `ler_guia_de_criacao`, e as instruções do servidor pedem que a IA o
+leia antes de criar.
 
-- **Claude (site/desktop)**: compacte a pasta `mestre-do-mundo` num `.zip` e
-  envie na área de Skills das configurações do Claude.
-- **Claude Code**: copie a pasta para `~/.claude/skills/`.
+**Sem o conector** a skill também serve: a IA escreve o lote JSON e você cola
+no app (**Mundo → Importar**), que simula, mostra a prévia e só grava quando
+você confirmar. O melhor é colar na IA o prompt do botão **Copiar prompt para a IA**
+dessa tela: ele traz o que já existe na campanha e as diretrizes.
+
+Para gerar o `.zip`:
+
+```bash
+python scripts/empacotar_skill.py -o mestre-do-mundo.zip
+```
+
+(`--diretrizes ARQUIVO.md` põe as diretrizes do projeto dentro do zip, para
+usar sem o prompt do app.)
+
+- **Claude (site/desktop)**: envie o `.zip` em Configurações → Capacidades →
+  Skills.
+- **Claude Code**: copie a pasta `skills/mestre-do-mundo` para `~/.claude/skills/`.
+- **ChatGPT, Gemini, Le Chat**: anexe ou cole o `SKILL.md` e os arquivos de
+  `references/` nas instruções do projeto, GPT ou Gem.
 
 As regras do sistema e as diretrizes não estão copiadas na skill: a IA lê as
-atuais pelo servidor (`ler_diretrizes`, `ler_manual`).
+atuais pelo servidor (`ler_diretrizes`, `ler_manual`) ou pelo prompt do app.
 
 ## Desenvolvimento
 

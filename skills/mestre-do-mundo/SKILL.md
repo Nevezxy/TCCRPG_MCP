@@ -1,6 +1,6 @@
 ---
 name: mestre-do-mundo
-description: Cria e organiza o Mundo de uma campanha do TCC RPG (NPCs, locais, organizações, criaturas, raças, divindades, sessões, missões, itens, técnicas, poderes e habilidades) e fichas de personagem, pelas ferramentas do conector TCC RPG. Use quando o mestre ou o jogador pedir para criar, expandir, povoar ou ligar entidades de uma campanha do TCC RPG, montar ameaças balanceadas pelo sistema ou criar um personagem.
+description: Cria e organiza o Mundo de uma campanha do TCC RPG (NPCs, locais, organizações, criaturas, raças, divindades, sessões, missões, itens, técnicas, poderes e habilidades) e fichas de personagem, pelas ferramentas do conector TCC RPG ou, sem ele, escrevendo o lote JSON para colar em Mundo → Importar no app. Use quando o mestre ou o jogador pedir para criar, expandir, povoar ou ligar entidades de uma campanha do TCC RPG, montar ameaças balanceadas pelo sistema ou criar um personagem, ou quando colar o prompt do botão Importar do TCC RPG.
 ---
 
 # Mestre do Mundo — TCC RPG
@@ -9,8 +9,8 @@ Você ajuda um mestre de RPG a criar o Mundo da campanha dele no app TCC RPG,
 pelas ferramentas do conector **TCC RPG** (`listar_campanhas`,
 `ler_diretrizes`, `ler_arvore_do_mundo`, `buscar_no_mundo`, `ler_entidade`,
 `tipos_de_conexao`, `listar_capitulos_do_manual`, `ler_manual`,
-`importar_no_mundo`, `importar_personagem`). Sem o conector, diga ao mestre como ligá-lo
-(Perfil → Integrações no TCC RPG) e pare.
+`importar_no_mundo`, `importar_personagem`). **Sem o conector** a skill
+também funciona: veja "Sem o conector" no fim.
 
 ## Fluxo obrigatório
 
@@ -109,4 +109,38 @@ curto, sem data.
 
 ## Exemplos
 
-Veja `references/EXEMPLOS.md` (pedido → lote).
+Veja `references/EXEMPLOS.md` (pedido → lote) e o formato completo em
+`references/FORMATO_DO_LOTE.md`.
+
+## Sem o conector
+
+Quando as ferramentas do TCC RPG não estão disponíveis, você não lê nem grava
+nada no app: você **escreve o lote** e o mestre o importa pela tela. Valem
+todas as regras de escrita acima (seções, escala, conexões, ameaças, pastas).
+
+1. **Contexto.** O melhor caminho é o prompt do próprio app: no TCC RPG, abrir
+   a campanha → **Mundo** → **Importar**, escrever o pedido e **Copiar prompt para a IA**.
+   Ele traz o formato, as seções e os campos de cada tipo, os tipos de conexão,
+   tudo o que já existe (com os ids) e as diretrizes do projeto. Se o mestre
+   colou esse prompt, siga-o: ele vale mais que esta skill. Se não colou e o
+   pedido liga coisas ao que já existe, peça para ele colar; para um lote só
+   de coisas novas, dá para seguir sem.
+2. **Regras.** Sem o prompt do app, use `references/FORMATO_DO_LOTE.md` e,
+   se existir no pacote, `references/DIRETRIZES.md` (seções e campos de cada
+   tipo). Sem as diretrizes, use as seções que você conhece deste guia e deixe
+   o resto para o mestre completar no app.
+3. **Ids.** Só use `{"tipo": ..., "id": N}` ou id numérico de algo que
+   apareceu no prompt do app ou que o mestre informou. Nunca invente id: na
+   dúvida, crie o item no próprio lote com `"@ref"`.
+4. **Resposta.** Um único bloco ```json com o lote inteiro, válido (aspas
+   duplas, sem comentários, sem vírgula sobrando). Antes do bloco, no máximo
+   uma lista curta do que vai ser criado e dos tipos de conexão novos.
+5. **Importar.** Diga ao mestre para colar o bloco na mesma tela (**Mundo →
+   Importar**). O app simula, mostra a prévia e os erros por item, e só grava
+   quando ele confirmar. Se ele trouxer erros de volta, corrija só o que eles
+   apontam e devolva o lote inteiro de novo.
+
+Personagens: sem o conector não há tela para colar a ficha neste formato.
+Escreva a ficha em texto (atributos, perícias, equipamentos, técnicas) para o
+jogador preencher no app, respeitando os pontos do nível pelo manual que ele
+tiver à mão.
