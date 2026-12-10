@@ -1,0 +1,40 @@
+# Formato do lote
+
+Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
+
+```json
+{
+  "pastas": [ {"ref": "p-guilda", "nome": "Guilda das Sombras", "pasta_pai": "@outra-pasta"} ],
+  "entidades": [
+    {"ref": "docas", "tipo": "local",
+     "dados": {"nome": "Docas de Varenna", "pasta": "@p-guilda", "escala": 3,
+               "conteudo": "# Descrição\nCais de pedra..."}},
+    {"ref": "ilsa", "tipo": "npc",
+     "dados": {"nome": "Ilsa Corvo", "pasta": "@p-guilda", "ocupacao": "Mestra da guilda", "localizacao": "@docas"}},
+    {"ref": "bruto", "tipo": "npc", "dados": {"nome": "Bruto"},
+     "ficha_ameaca": {"classe": "Guerreiro", "papel": "Servo", "nivel": "3"}}
+  ],
+  "conexoes": [
+    {"de": "@ilsa", "para": "@docas", "tipo": "Frequenta"},
+    {"de": "@bruto", "para": {"tipo": "organizacao", "id": 42}, "tipo": "Membro de"}
+  ]
+}
+```
+
+- `ref` é um apelido temporário; "@ref" aponta para um item do mesmo lote.
+  Para algo que já existe: em `conexoes`, {"tipo": "npc", "id": 12}; em
+  `dados` (pasta, localizacao...), o id numérico. Ids pela busca/árvore.
+- `tipo`: npc, local, organizacao, criatura, raca, divindade, sessao, missao,
+  evento, documento, itemcampanha, armacampanha, armaduracampanha,
+  tecnicacampanha, podercampanha, habilidadecampanha. (Imagem, mapa e canva
+  não são importáveis.)
+- O item só tem `ref`, `tipo`, `dados` e `ficha_ameaca`. Tudo o que é da
+  entidade vai em `dados`, inclusive a pasta: "pasta": "@ref-da-pasta".
+- `dados` são os campos da entidade (os mesmos da tela). `conteudo` é texto
+  com seções "# Título"; sem `conteudo`, a entidade nasce com as seções do tipo.
+- `ficha_ameaca` (npc e criatura) gera a ficha pelo Capítulo 9; se classe,
+  papel ou nível forem inválidos, o erro lista as opções.
+- `conexoes[].tipo`: prefira um nome de `tipos_de_conexao`. Um nome novo cria
+  um tipo novo, para todas as campanhas: avise o usuário na prévia.
+- Hierarquia de locais: conexão "Contém" (maior → menor) ou "Fica em", só
+  entre locais. Onde um NPC está vai em `dados.localizacao`.
