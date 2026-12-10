@@ -1,9 +1,9 @@
 # TCC RPG — servidor MCP
 
-Deixa uma IA (Claude Desktop, Claude Code, Cursor, VS Code, Gemini CLI...)
-ler o Mundo de uma campanha do TCC RPG e **criar entidades nele** — NPCs,
-locais, organizações, criaturas, sessões, missões e o resto — seguindo as
-diretrizes do projeto.
+Deixa uma IA (Claude, ChatGPT, Gemini, Le Chat, Cursor, VS Code...) ler o
+Mundo de uma campanha do TCC RPG e **criar entidades nele** — NPCs, locais,
+organizações, criaturas, sessões, missões e o resto — seguindo as diretrizes
+do projeto.
 
 Você pede, por exemplo, *"crie a guilda de ladrões das Docas de Varenna, com a
 líder, dois capangas e o esconderijo"*. A IA lê as diretrizes, procura o que já
@@ -17,7 +17,7 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `ler_arvore_do_mundo` | Todas as entidades da campanha (tipo, id, nome) | não |
 | `buscar_no_mundo` | Busca por nome e texto | não |
 | `ler_entidade` | Todos os campos de uma entidade | não |
-| `tipos_de_conexao` | Nomes válidos de conexão ("Membro de", "Contém"...) | não |
+| `tipos_de_conexao` | Tipos de conexão que já existem ("Membro de", "Contém"...) | não |
 | `ler_diretrizes` | Seções, campos e regras de escala de cada tipo | não |
 | `listar_capitulos_do_manual` / `ler_manual` | Regras do sistema | não |
 | `importar_no_mundo` | Cria pastas, entidades e conexões (até 100, tudo ou nada) | só com `simular=false` |
@@ -26,16 +26,41 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 ela não acessa conta, assinatura nem pagamento. Algo criado errado se apaga
 na árvore do Mundo, que tem exclusão em lote.
 
-## 1. Crie a chave
+## Jeito mais fácil: conector online (sem instalar nada)
 
-No TCC RPG: **Perfil → Integrações → Nova chave**.
+O TCC RPG já roda este servidor em `https://<api>/mcp`, com login pela sua
+conta. No app: **Perfil → Integrações → Conectar uma IA** mostra o endereço
+e os passos para cada IA. Em resumo:
+
+- **Claude** (site, desktop, celular): Configurações → Conectores → Adicionar
+  conector personalizado → cole o endereço → Conectar → autorize.
+- **ChatGPT**: modo desenvolvedor → criar conector com o endereço e OAuth
+  (depende do plano do ChatGPT).
+- **Gemini**, **Le Chat**: servidor MCP personalizado com o endereço.
+- **Cursor / VS Code**: `{"url": "https://<api>/mcp"}` na configuração de MCP;
+  o editor abre o login sozinho.
+
+Faz parte dos planos pagos e do Amigo do TCC RPG. No plano grátis, use o
+servidor local abaixo (com uma chave) ou "Importar no Mundo" no app.
+
+Para a IA trabalhar melhor, instale também a skill
+[`skills/mestre-do-mundo`](skills/mestre-do-mundo) (veja "Skill" no fim).
+
+## Servidor local (avançado)
+
+Roda na sua máquina, com uma chave criada à mão. Útil no Claude Code, em
+scripts e no plano grátis.
+
+### 1. Crie a chave
+
+No TCC RPG: **Perfil → Integrações → Chaves manuais → Nova chave**.
 
 - **O que a chave pode fazer**: "Leitura e criação no Mundo" para criar;
   "Só leitura" se a IA só vai consultar.
 - **Campanhas**: todas, ou só as que você escolher.
 - Copie a chave (`tccrpg_...`): ela aparece **uma vez só**. Guarde como senha.
 
-## 2. Instale
+### 2. Instale
 
 Precisa de Python 3.11+. Com [uv](https://docs.astral.sh/uv/) não precisa
 instalar nada à parte: os exemplos abaixo usam `uvx`, que baixa e roda.
@@ -56,9 +81,9 @@ As duas variáveis de ambiente:
 - `TCCRPG_TOKEN`: a chave criada no passo 1.
 - `TCCRPG_API_URL`: endereço da API (padrão `http://127.0.0.1:8000`, a API local).
 
-## 3. Ligue no seu cliente
+### 3. Ligue no seu cliente
 
-### Claude Desktop
+#### Claude Desktop
 
 *Configurações → Desenvolvedor → Editar configuração* abre o
 `claude_desktop_config.json`:
@@ -80,18 +105,18 @@ As duas variáveis de ambiente:
 
 Reinicie o Claude Desktop.
 
-### Claude Code
+#### Claude Code
 
 ```bash
 claude mcp add tccrpg --env TCCRPG_API_URL=https://sua-api.onrender.com --env TCCRPG_TOKEN=tccrpg_... -- uvx --from C:/caminho/para/TCCRPG_MCP tccrpg-mcp
 ```
 
-### Cursor
+#### Cursor
 
 `~/.cursor/mcp.json` (ou `.cursor/mcp.json` no projeto): o mesmo bloco
 `mcpServers` do Claude Desktop.
 
-### VS Code (Copilot)
+#### VS Code (Copilot)
 
 `.vscode/mcp.json`:
 
@@ -108,20 +133,19 @@ claude mcp add tccrpg --env TCCRPG_API_URL=https://sua-api.onrender.com --env TC
 }
 ```
 
-### Gemini CLI
+#### Gemini CLI
 
 `~/.gemini/settings.json`: o mesmo bloco `mcpServers` do Claude Desktop.
 
-### ChatGPT
+#### ChatGPT
 
-O ChatGPT só aceita servidores MCP remotos (com login OAuth). Fica para a
-Etapa 6 do plano.
+O ChatGPT só aceita servidores remotos: use o conector online (acima).
 
 > **Não ponha a chave em arquivo versionado.** Em `.vscode/mcp.json` e
 > `.cursor/mcp.json` dentro de um projeto, prefira a configuração global do
 > usuário, ou os campos de entrada secreta do cliente.
 
-## 4. Use
+## Use
 
 Exemplos de pedido:
 
@@ -140,8 +164,27 @@ boa, responda "pode gravar".
   é "Só leitura" e você pediu para criar, ou a campanha não está entre as
   permitidas. Crie outra em Perfil → Integrações.
 - **"Sem permissão"**: criar exige ser mestre ou moderador da campanha.
+- **"Faz parte dos planos pagos"** (conector online): o plano da conta não
+  inclui o conector. Use o servidor local com uma chave, ou "Importar no
+  Mundo".
 - **Demora na primeira chamada**: no plano grátis do Render a API dorme;
   a primeira resposta pode levar ~1 minuto.
+
+## Skill "mestre-do-mundo"
+
+[`skills/mestre-do-mundo`](skills/mestre-do-mundo) ensina a IA o fluxo (buscar
+→ simular → mostrar a prévia → gravar), como escrever cada tipo de entidade,
+a escala dos locais e como escolher classe, papel e nível das ameaças. Não
+grava nada sozinha: usa as ferramentas deste servidor.
+
+- **Claude (site/desktop)**: compacte a pasta `mestre-do-mundo` num `.zip` e
+  envie na área de Skills das configurações do Claude.
+- **Claude Code**: copie a pasta para `~/.claude/skills/`.
+- **Outras IAs** (ChatGPT, Gemini, Le Chat): cole o `SKILL.md` e os arquivos de
+  `references/` nas instruções do projeto, GPT ou Gem.
+
+As regras do sistema e as diretrizes não estão copiadas na skill: a IA lê as
+atuais pelo servidor (`ler_diretrizes`, `ler_manual`).
 
 ## Desenvolvimento
 
@@ -154,4 +197,5 @@ python -m venv .venv
 Para testar à mão: `npx @modelcontextprotocol/inspector .venv/Scripts/tccrpg-mcp.exe`.
 
 O desenho e as decisões estão em `docs/PLANO_IA_MUNDO.md`, no repositório
-do backend (Etapa 3).
+do backend (Etapas 3, 4 e 6). O conector online usa este mesmo pacote: o
+backend o instala fixado num commit (`requirements.txt`).

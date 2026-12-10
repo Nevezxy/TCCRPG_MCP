@@ -64,7 +64,8 @@ Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
 }
 
 - `ref` é um apelido temporário; "@ref" aponta para um item do mesmo lote.
-  Para algo que já existe, use {"tipo": "npc", "id": 12} (ids pela busca/árvore).
+  Para algo que já existe: em `conexoes`, {"tipo": "npc", "id": 12}; em
+  `dados` (pasta, localizacao...), o id numérico. Ids pela busca/árvore.
 - `tipo`: npc, local, organizacao, criatura, raca, divindade, sessao, missao,
   evento, documento, itemcampanha, armacampanha, armaduracampanha,
   tecnicacampanha, podercampanha, habilidadecampanha. (Imagem, mapa e canva
@@ -75,8 +76,10 @@ Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
   com seções "# Título"; sem `conteudo`, a entidade nasce com as seções do tipo.
 - `ficha_ameaca` (npc e criatura) gera a ficha pelo Capítulo 9; se classe,
   papel ou nível forem inválidos, o erro lista as opções.
-- `conexoes[].tipo` precisa ser um nome de `tipos_de_conexao`.
-- Hierarquia de locais: conexão "Contém" (maior → menor) ou "Fica em".
+- `conexoes[].tipo`: prefira um nome de `tipos_de_conexao`. Um nome novo cria
+  um tipo novo, para todas as campanhas: avise o usuário na prévia.
+- Hierarquia de locais: conexão "Contém" (maior → menor) ou "Fica em", só
+  entre locais. Onde um NPC está vai em `dados.localizacao`.
 """
 
 # Detalhe de cada tipo importável. Espelha as rotas `<tipo>_detalhe` do
@@ -202,8 +205,9 @@ async def ler_entidade(tipo: str, id: int) -> dict[str, Any]:
 
 @mcp.tool(annotations=LEITURA)
 async def tipos_de_conexao() -> list[dict[str, Any]]:
-    """Os nomes válidos para `conexoes[].tipo` na importação (ex.: "Membro de",
-    "Contém"), com o inverso de cada um. Não dá para inventar um tipo novo."""
+    """Os tipos de conexão que já existem (ex.: "Membro de", "Contém"), com o
+    inverso de cada um. Prefira estes em `conexoes[].tipo`; um nome que não
+    está aqui é criado como tipo novo na importação."""
     tipos = await _get("/campanha/tipos-conexao/")
     return [
         {k: t.get(k) for k in ("id", "nome", "inverso_nome", "descricao") if k in t}
