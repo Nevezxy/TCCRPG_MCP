@@ -31,9 +31,8 @@ também funciona: veja "Sem o conector" no fim.
 7. **Gravar** só depois do "sim": `simular=false`. Depois, diga o que foi
    criado e onde achar.
 
-Nunca grave sem confirmação. O Mundo não se edita nem se apaga pelo conector:
-se o mestre quiser mudar algo já criado, ele edita no app (a árvore do Mundo
-tem exclusão em lote). Fichas de personagem são a exceção (abaixo).
+Nunca grave sem confirmação. Para mudar ou apagar o que já existe, veja
+"Editar e apagar no Mundo" abaixo.
 
 ## Escrevendo cada entidade
 
@@ -116,6 +115,29 @@ gravar.
 - Erro de permissão ao editar = a conexão não tem "edição das suas fichas".
   Diga ao usuário para reconectar marcando essa opção (Perfil → Integrações).
 - Subir de nível: confira no manual o que o nível dá antes de propor números.
+
+## Editar e apagar no Mundo
+
+`editar_mundo` muda o que já existe, no mesmo fluxo: ler, simular, mostrar,
+confirmar, gravar. Exige a permissão "editar e apagar no Mundo".
+
+- Leia antes com `ler_entidade`: os campos, o texto (`conteudo`) com as
+  seções e as conexões com o `id` de cada uma. Nunca adivinhe um id.
+- Para mudar um trecho do texto, use `secoes` (`{"Segredos": "novo texto"}`,
+  `null` remove a seção). Reescrever `conteudo` inteiro arrisca apagar o que
+  o mestre escreveu; só faça se ele pedir. Dentro da seção, subtítulos são
+  `##`.
+- Relações (`localizacao`, `lider_npc`, `pasta`...) recebem o id de algo da
+  mesma campanha. Imagens não mudam por aqui.
+- **Apague só o que o usuário pediu**, e diga na prévia o que vai junto
+  (`vai_junto`: conexões, notas). Tudo vai para a lixeira por 30 dias:
+  `ver_lixeira` e `restaurar_da_lixeira` desfazem, com os mesmos ids.
+- Trocar uma conexão de tipo = `remover` a antiga e `adicionar` a nova no
+  mesmo lote.
+- Erro de permissão = a conexão não tem "editar e apagar no Mundo". Diga ao
+  usuário para reconectar marcando essa opção (Perfil → Integrações).
+
+Sem o conector, a IA não edita: descreva a mudança para o mestre fazer no app.
 
 ## Pastas
 
