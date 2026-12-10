@@ -164,13 +164,38 @@ def test_chave_sem_prefixo_e_recusada():
 
 
 def test_so_le_e_importa():
-    """Nenhuma ferramenta de editar ou apagar (plano, Etapa 3)."""
+    """Nenhuma ferramenta de editar ou apagar (plano, Etapa 3). As que gravam
+    só criam, e as duas simulam por padrão."""
     ferramentas = asyncio.run(servidor.mcp.list_tools())
     gravam = {t.name for t in ferramentas if not (t.annotations and t.annotations.read_only_hint)}
-    assert gravam == {"importar_no_mundo"}
+    assert gravam == {"importar_no_mundo", "importar_personagem"}
+    assert all(not t.annotations.destructive_hint for t in ferramentas if t.name in gravam)
     assert not any(p in t.name for t in ferramentas for p in ("excluir", "apagar", "editar", "deletar"))
 
 
 def test_recurso_formato_do_lote():
     [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://formato-do-lote"))
     assert '"entidades"' in conteudo.content
+
+
+def test_importar_personagem_simula_por_padrao(api):
+    rota = api.post("/personagem/importar/").respond(200, json={
+        "simulado": True, "personagem": {"id": None, "nome": "Ilsa"}, "criados": {"armas": 1}, "campanha": None,
+    })
+    ficha = {"personagem": {"nome": "Ilsa"}, "atributos": {"Agi": 3}, "armas": [{"nome": "Adaga"}]}
+    resultado = chamar("importar_personagem", ficha=ficha)
+    assert json.loads(rota.calls.last.request.content) == {**ficha, "simular": True}
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_importar_personagem_erros_por_caminho(api):
+    api.post("/personagem/importar/").respond(400, json={"erros": {
+        "atributos.Sorte": ["Não existe na ficha. Use: Agi, For, Int, Pre, Vig."],
+        "armas[1].nome": ["Este campo não pode ser em branco."],
+    }})
+    with pytest.raises(ToolError) as erro:
+        chamar("importar_personagem", ficha={"personagem": {"nome": "X"}}, simular=False)
+    mensagem = str(erro.value)
+    assert "nada foi gravado" in mensagem
+    assert "atributos.Sorte: Não existe na ficha" in mensagem
+    assert "armas[1].nome:" in mensagem
