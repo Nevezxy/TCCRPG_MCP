@@ -164,14 +164,19 @@ def test_chave_sem_prefixo_e_recusada():
         ApiTccrpg(API, "eyJ-um-jwt-colado-por-engano")
 
 
-def test_so_le_e_importa():
-    """Nenhuma ferramenta de editar ou apagar (plano, Etapa 3). As que gravam
-    só criam, e as duas simulam por padrão."""
-    ferramentas = asyncio.run(servidor.mcp.list_tools())
-    gravam = {t.name for t in ferramentas if not (t.annotations and t.annotations.read_only_hint)}
-    assert gravam == {"importar_no_mundo", "importar_personagem"}
-    assert all(not t.annotations.destructive_hint for t in ferramentas if t.name in gravam)
-    assert not any(p in t.name for t in ferramentas for p in ("excluir", "apagar", "editar", "deletar"))
+def test_so_le_cria_e_edita_fichas():
+    """O Mundo só se lê e se cria (plano, Etapa 3): nada de editar nem apagar
+    entidades. A única que altera é `editar_personagem` (Etapa 1c), marcada
+    como destrutiva para o cliente pedir confirmação; as que gravam simulam
+    por padrão."""
+    ferramentas = {t.name: t for t in asyncio.run(servidor.mcp.list_tools())}
+    gravam = {n for n, t in ferramentas.items() if not (t.annotations and t.annotations.read_only_hint)}
+    assert gravam == {"importar_no_mundo", "importar_personagem", "editar_personagem"}
+    assert {n for n in gravam if ferramentas[n].annotations.destructive_hint} == {"editar_personagem"}
+    assert not any(p in n for n in ferramentas for p in ("excluir", "apagar", "deletar"))
+    assert [n for n in ferramentas if "editar" in n] == ["editar_personagem"]
+    for nome in gravam:
+        assert ferramentas[nome].input_schema["properties"]["simular"]["default"] is True
 
 
 def test_recurso_formato_do_lote():
@@ -236,3 +241,28 @@ def test_empacotar_skill(tmp_path):
         assert {"mestre-do-mundo/SKILL.md", "mestre-do-mundo/references/FORMATO_DO_LOTE.md",
                 "mestre-do-mundo/references/DIRETRIZES.md"} <= nomes
         assert zip_.read("mestre-do-mundo/SKILL.md").startswith(b"---\nname: mestre-do-mundo")
+
+
+def test_ler_personagem(api):
+    api.get("/personagem/ia/").respond(200, json=[{"id": 7, "nome": "Ilsa"}])
+    api.get("/personagem/7/ia/").respond(200, json={"personagem": {"id": 7}, "armas": [{"id": 31}]})
+    assert chamar("listar_personagens") == [{"id": 7, "nome": "Ilsa"}]
+    assert chamar("ler_personagem", id=7)["armas"] == [{"id": 31}]
+
+
+def test_editar_personagem_simula_por_padrao(api):
+    rota = api.post("/personagem/7/ia/editar/").respond(200, json={
+        "simulado": True, "personagem": {"id": 7, "nome": "Ilsa"},
+        "mudancas": {"personagem": {"nivel": {"antes": 3, "depois": 4}}},
+    })
+    resultado = chamar("editar_personagem", id=7, mudancas={"personagem": {"nivel": 4}})
+    assert json.loads(rota.calls.last.request.content) == {"personagem": {"nivel": 4}, "simular": True}
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_editar_personagem_erros_por_caminho(api):
+    api.post("/personagem/7/ia/editar/").respond(400, json={"erros": {"armas.alterar[0]": ["32 não é um id de armas desta ficha."]}})
+    with pytest.raises(ToolError) as erro:
+        chamar("editar_personagem", id=7, mudancas={"armas": {"alterar": [{"id": 32, "dano": "1d6"}]}})
+    assert "nada foi gravado" in str(erro.value)
+    assert "armas.alterar[0]: 32 não é um id" in str(erro.value)

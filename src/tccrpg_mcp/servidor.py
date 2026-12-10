@@ -4,8 +4,12 @@ Mundo de uma campanha e criar entidades nele, pela chave de integração.
 
 Decisões (ver `docs/PLANO_IA_MUNDO.md`, Etapa 3, no backend):
 
-- **Só lê e cria.** Não há ferramenta de editar nem de apagar; a chave também
-  não deixaria. Erro de criação se desfaz apagando na árvore do Mundo.
+- **O Mundo só se lê e se cria.** Não há ferramenta de editar nem de apagar
+  entidades; a chave também não deixaria. Erro de criação se desfaz apagando
+  na árvore do Mundo.
+- **A ficha do próprio usuário se edita** (`editar_personagem`, Etapa 1c),
+  só com o escopo "fichas", que a pessoa marca à parte ao conectar. É a única
+  ferramenta marcada como destrutiva: remove linhas da ficha.
 - **`importar_no_mundo` simula por padrão.** O fluxo que as instruções pedem
   é: simular → mostrar a prévia → gravar só depois do "sim" do usuário.
 - **As regras moram no backend.** Diretrizes, tipos e campos vêm da API
@@ -44,7 +48,12 @@ Fluxo para criar:
 4. `importar_no_mundo` com simular=true (o padrão). Corrija os erros que vierem.
 5. Mostre ao usuário o que será criado e peça confirmação.
 6. Só então `importar_no_mundo` com simular=false.
-Nunca grave sem a confirmação do usuário. Este servidor não edita nem apaga.
+Nunca grave sem a confirmação do usuário.
+
+Fichas de personagem do próprio usuário: `listar_personagens`,
+`ler_personagem` e `editar_personagem` (simular, mostrar o antes → depois,
+confirmar, gravar). Editar exige que a conexão tenha a permissão "edição das
+suas fichas". O Mundo da campanha não se edita nem se apaga por aqui.
 """
 
 
@@ -307,6 +316,65 @@ async def importar_personagem(ficha: dict[str, Any], simular: bool = True) -> di
     if simular:
         resultado["proximo_passo"] = (
             "Nada foi gravado. Mostre esta prévia ao usuário e, se ele confirmar, "
+            "chame de novo com simular=false."
+        )
+    return resultado
+
+
+@mcp.tool(annotations=LEITURA)
+async def listar_personagens() -> list[dict[str, Any]]:
+    """As fichas de personagem do próprio usuário (id, nome, nível,
+    campanhas, arquivado). Só as dele, nunca as de outros jogadores."""
+    return await _get("/personagem/ia/")
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_personagem(id: int) -> dict[str, Any]:
+    """A ficha inteira de um personagem do usuário, no formato de
+    `importar_personagem`, com o `id` de cada item, arma, armadura, técnica,
+    poder e habilidade (para `editar_personagem`). `status` traz valor atual
+    e máximo (vida, mana...). `editavel` diz se dá para editar pelo conector
+    (fichas de D&D e arquivadas pelo plano só se leem)."""
+    return await _get(f"/personagem/{id}/ia/")
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def editar_personagem(id: int, mudancas: dict[str, Any], simular: bool = True) -> dict[str, Any]:
+    """Edita uma ficha do usuário, tudo ou nada. Leia antes com
+    `ler_personagem` para ter os ids. Só mande o que muda:
+
+    {"personagem": {"nivel": 4, "historia": "..."},
+     "atributos": {"Agi": 4}, "pericias": {"Furtividade": 3},
+     "status": {"Vida": {"valor_atual": 12}},
+     "armas": {"adicionar": [{"nome": "Arco", "dano": "1d8"}],
+               "alterar": [{"id": 31, "dano": "1d6"}],
+               "remover": [32]}}
+
+    Partes com adicionar/alterar/remover: itens, armas, armaduras, tecnicas,
+    poderes, habilidades (mesmos campos de `importar_personagem`). Status
+    aceita valor_atual e valor_temp. Remover apaga a linha de vez.
+
+    Com simular=true (padrão) nada é gravado: a resposta diz o que mudaria,
+    campo a campo (antes → depois). Mostre isso ao usuário e só chame com
+    simular=false depois que ele confirmar. Exige conexão com permissão de
+    "edição das suas fichas"."""
+    if not isinstance(mudancas, dict):
+        raise ToolError('As mudanças são um objeto, como {"personagem": {"nivel": 4}}.')
+    corpo = {**mudancas, "simular": simular}
+    try:
+        resultado = await _cliente().post(f"/personagem/{id}/ia/editar/", corpo)
+    except ErroDaApi as exc:
+        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
+            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
+            raise ToolError("A edição tem erros; nada foi gravado. Corrija e simule de novo:\n" + "\n".join(linhas)) from exc
+        raise ToolError(str(exc)) from exc
+    if simular:
+        resultado["proximo_passo"] = (
+            "Nada foi gravado. Mostre estas mudanças ao usuário e, se ele confirmar, "
             "chame de novo com simular=false."
         )
     return resultado

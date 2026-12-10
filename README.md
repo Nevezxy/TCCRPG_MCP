@@ -23,10 +23,15 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `listar_capitulos_do_manual` / `ler_manual` | Regras do sistema | não |
 | `importar_no_mundo` | Cria pastas, entidades e conexões (até 100, tudo ou nada) | só com `simular=false` |
 | `importar_personagem` | Cria um personagem seu (ficha TCC) com atributos, perícias, itens, armas, técnicas, poderes e habilidades | só com `simular=false` |
+| `listar_personagens` / `ler_personagem` | Suas fichas, inteiras, com o id de cada linha | não |
+| `editar_personagem` | Muda campos, atributos, perícias, status e adiciona/altera/remove itens, armas, técnicas... de uma ficha sua (tudo ou nada) | só com `simular=false`; exige o escopo "fichas" |
 
-**Não há ferramenta de editar nem de apagar**, e a chave também não deixaria:
-ela não acessa conta, assinatura nem pagamento. Algo criado errado se apaga
-na árvore do Mundo, que tem exclusão em lote.
+**O Mundo não se edita nem se apaga por aqui**, e a chave também não deixaria;
+ela também não acessa conta, assinatura nem pagamento. Algo criado errado se
+apaga na árvore do Mundo, que tem exclusão em lote. A exceção são as **suas
+fichas**: `editar_personagem` só funciona se, ao conectar (ou criar a chave),
+você marcar "edição das suas fichas". Fichas de outros jogadores, de D&D ou
+arquivadas pelo plano não se editam.
 
 ## Jeito mais fácil: conector online (sem instalar nada)
 
@@ -58,7 +63,8 @@ scripts e no plano grátis.
 No TCC RPG: **Perfil → Integrações → Chaves manuais → Nova chave**.
 
 - **O que a chave pode fazer**: "Leitura e criação no Mundo" para criar;
-  "Só leitura" se a IA só vai consultar.
+  "Leitura, criação no Mundo e edição das suas fichas" para a IA também
+  mexer nas suas fichas; "Só leitura" se a IA só vai consultar.
 - **Campanhas**: todas, ou só as que você escolher.
 - Copie a chave (`tccrpg_...`): ela aparece **uma vez só**. Guarde como senha.
 
