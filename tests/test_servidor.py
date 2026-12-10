@@ -199,3 +199,16 @@ def test_importar_personagem_erros_por_caminho(api):
     assert "nada foi gravado" in mensagem
     assert "atributos.Sorte: Não existe na ficha" in mensagem
     assert "armas[1].nome:" in mensagem
+
+
+def test_guia_de_criacao_vem_da_skill():
+    """O conector entrega a skill sem cópia: mesmo texto, sem o cabeçalho
+    YAML, com as referências junto. É só leitura."""
+    resultado = chamar("ler_guia_de_criacao")
+    texto = resultado if isinstance(resultado, str) else json.dumps(resultado, ensure_ascii=False)
+    assert "Mestre do Mundo" in texto and "name: mestre-do-mundo" not in texto
+    assert "references/AMEACAS.md" in texto and "references/EXEMPLOS.md" in texto
+    [ferramenta] = [t for t in asyncio.run(servidor.mcp.list_tools()) if t.name == "ler_guia_de_criacao"]
+    assert ferramenta.annotations.read_only_hint
+    [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://guia-de-criacao"))
+    assert conteudo.content == servidor.texto_do_guia()

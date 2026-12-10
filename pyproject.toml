@@ -1,6 +1,6 @@
 [project]
 name = "tccrpg-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "Servidor MCP do TCC RPG: deixa uma IA ler o Mundo da campanha e criar entidades nele."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,6 +21,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tccrpg_mcp"]
+
+# A skill vai junto no pacote para o conector entregá-la (`ler_guia_de_criacao`)
+# sem copiar o texto: `skills/` continua sendo a única fonte.
+[tool.hatch.build.targets.wheel.force-include]
+"skills/mestre-do-mundo" = "tccrpg_mcp/mestre-do-mundo"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

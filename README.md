@@ -18,6 +18,7 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `buscar_no_mundo` | Busca por nome e texto | não |
 | `ler_entidade` | Todos os campos de uma entidade | não |
 | `tipos_de_conexao` | Tipos de conexão que já existem ("Membro de", "Contém"...) | não |
+| `ler_guia_de_criacao` | Como criar bem: fluxo, escala, ameaças, exemplos (a skill abaixo) | não |
 | `ler_diretrizes` | Seções, campos e regras de escala de cada tipo | não |
 | `listar_capitulos_do_manual` / `ler_manual` | Regras do sistema | não |
 | `importar_no_mundo` | Cria pastas, entidades e conexões (até 100, tudo ou nada) | só com `simular=false` |
@@ -44,8 +45,8 @@ e os passos para cada IA. Em resumo:
 Faz parte dos planos pagos e do Amigo do TCC RPG. No plano grátis, use o
 servidor local abaixo (com uma chave) ou "Importar no Mundo" no app.
 
-Para a IA trabalhar melhor, instale também a skill
-[`skills/mestre-do-mundo`](skills/mestre-do-mundo) (veja "Skill" no fim).
+O conector já entrega à IA o guia de criação (`ler_guia_de_criacao`, a skill
+[`skills/mestre-do-mundo`](skills/mestre-do-mundo)): não precisa instalar nada.
 
 ## Servidor local (avançado)
 
@@ -179,11 +180,14 @@ boa, responda "pode gravar".
 a escala dos locais e como escolher classe, papel e nível das ameaças. Não
 grava nada sozinha: usa as ferramentas deste servidor.
 
+**Não precisa instalar**: o conector entrega este mesmo texto pela ferramenta
+`ler_guia_de_criacao`, e as instruções do servidor pedem que a IA o leia
+antes de criar. Instalar ainda ajuda no Claude, que então carrega a skill
+sozinho, mesmo antes de pensar no conector:
+
 - **Claude (site/desktop)**: compacte a pasta `mestre-do-mundo` num `.zip` e
   envie na área de Skills das configurações do Claude.
 - **Claude Code**: copie a pasta para `~/.claude/skills/`.
-- **Outras IAs** (ChatGPT, Gemini, Le Chat): cole o `SKILL.md` e os arquivos de
-  `references/` nas instruções do projeto, GPT ou Gem.
 
 As regras do sistema e as diretrizes não estão copiadas na skill: a IA lê as
 atuais pelo servidor (`ler_diretrizes`, `ler_manual`).

@@ -17,6 +17,7 @@ Decisões (ver `docs/PLANO_IA_MUNDO.md`, Etapa 3, no backend):
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 from mcp.server import MCPServer
@@ -35,8 +36,9 @@ esquema: simular, mostrar, confirmar, gravar.
 
 Fluxo para criar:
 1. `listar_campanhas` para achar o id da campanha.
-2. `ler_diretrizes` antes do primeiro lote: diz as seções e os campos de cada
-   tipo e as regras de escala dos locais. Siga-as.
+2. `ler_guia_de_criacao` e `ler_diretrizes` antes do primeiro lote: o guia
+   ensina como criar bem (escala, ameaças, exemplos); as diretrizes dizem as
+   seções e os campos de cada tipo. Siga os dois.
 3. `ler_arvore_do_mundo` / `buscar_no_mundo` para não duplicar o que existe e
    para ligar o novo ao existente com {"tipo": ..., "id": ...}.
 4. `importar_no_mundo` com simular=true (o padrão). Corrija os erros que vierem.
@@ -365,6 +367,41 @@ def formato_do_lote() -> str:
 async def diretrizes() -> str:
     dados = await _get("/campanha/ia/diretrizes/")
     return str(dados.get("texto", ""))
+
+
+def _pasta_do_guia() -> Path:
+    """No pacote instalado a skill vem em `tccrpg_mcp/mestre-do-mundo`
+    (force-include do pyproject); rodando do repositório, em `skills/`."""
+    instalada = Path(__file__).parent / "mestre-do-mundo"
+    if instalada.is_dir():
+        return instalada
+    return Path(__file__).resolve().parents[2] / "skills" / "mestre-do-mundo"
+
+
+def texto_do_guia() -> str:
+    pasta = _pasta_do_guia()
+    principal = (pasta / "SKILL.md").read_text(encoding="utf-8")
+    # O cabeçalho YAML só serve para instalar como skill; para a IA é ruído.
+    principal = re.sub(r"\A---\n.*?\n---\n", "", principal, flags=re.S).strip()
+    partes = [principal]
+    for arquivo in sorted((pasta / "references").glob("*.md")):
+        partes.append(f"<!-- references/{arquivo.name} -->\n" + arquivo.read_text(encoding="utf-8").strip())
+    return "\n\n".join(partes) + "\n"
+
+
+@mcp.tool(annotations=LEITURA)
+def ler_guia_de_criacao() -> str:
+    """Guia de como criar no TCC RPG: o fluxo, como escrever cada tipo, a
+    escala dos locais, como montar ameaças e exemplos de lote validados. Leia
+    uma vez por conversa, antes de criar. Quem já tem a skill
+    "mestre-do-mundo" instalada já tem este texto."""
+    return texto_do_guia()
+
+
+@mcp.resource("tccrpg://guia-de-criacao", name="guia-de-criacao", mime_type="text/markdown",
+              description="Guia de criação (a skill mestre-do-mundo), com referências.")
+def guia_de_criacao() -> str:
+    return texto_do_guia()
 
 
 def main() -> None:
