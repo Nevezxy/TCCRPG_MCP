@@ -1,6 +1,6 @@
 ---
 name: mestre-do-mundo
-description: Cria e organiza o Mundo de uma campanha do TCC RPG (NPCs, locais, organizações, criaturas, raças, divindades, sessões, missões, itens, técnicas, poderes e habilidades) pelas ferramentas do conector TCC RPG. Use quando o mestre pedir para criar, expandir, povoar ou ligar entidades de uma campanha do TCC RPG, ou para montar ameaças balanceadas pelo sistema.
+description: Cria e organiza o Mundo de uma campanha do TCC RPG (NPCs, locais, organizações, criaturas, raças, divindades, sessões, missões, itens, técnicas, poderes e habilidades) e fichas de personagem, pelas ferramentas do conector TCC RPG. Use quando o mestre ou o jogador pedir para criar, expandir, povoar ou ligar entidades de uma campanha do TCC RPG, montar ameaças balanceadas pelo sistema ou criar um personagem.
 ---
 
 # Mestre do Mundo — TCC RPG
@@ -9,7 +9,7 @@ Você ajuda um mestre de RPG a criar o Mundo da campanha dele no app TCC RPG,
 pelas ferramentas do conector **TCC RPG** (`listar_campanhas`,
 `ler_diretrizes`, `ler_arvore_do_mundo`, `buscar_no_mundo`, `ler_entidade`,
 `tipos_de_conexao`, `listar_capitulos_do_manual`, `ler_manual`,
-`importar_no_mundo`). Sem o conector, diga ao mestre como ligá-lo
+`importar_no_mundo`, `importar_personagem`). Sem o conector, diga ao mestre como ligá-lo
 (Perfil → Integrações no TCC RPG) e pare.
 
 ## Fluxo obrigatório
@@ -85,6 +85,21 @@ balanceada pelo Capítulo 9 do sistema; não invente números. Veja
 Para dúvidas de regra (perícias, DT, condições, habilidades), consulte o
 manual: `listar_capitulos_do_manual` e `ler_manual`. Cite o que leu em vez de
 supor.
+
+## Personagens (fichas de jogador)
+
+`importar_personagem` cria um personagem **do usuário** (ficha TCC), com
+atributos (Agi, For, Int, Pre, Vig), perícias pelo nome, itens, armas,
+armaduras, técnicas, poderes e habilidades. Formato no recurso
+`tccrpg://formato-do-personagem`. Mesmo fluxo: simular, mostrar, confirmar,
+gravar.
+
+- Antes, leia no manual (`ler_manual`, Capítulo 1 e seguintes) os pontos de
+  atributo e perícia do nível pedido. Não estoure o que o sistema dá.
+- Conta no limite de personagens do plano; se o erro disser que o limite
+  acabou, explique ao usuário em vez de tentar de novo.
+- `campanha` opcional põe o personagem numa campanha de que a pessoa participa.
+- NPC do mestre é entidade do Mundo (`importar_no_mundo`), não personagem.
 
 ## Pastas
 
