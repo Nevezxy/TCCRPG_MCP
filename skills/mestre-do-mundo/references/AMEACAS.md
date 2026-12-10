@@ -34,3 +34,5 @@ parâmetros de `ficha_ameaca`. Detalhes e tabelas: `ler_manual` no Capítulo 9.
 - A classe segue a ficção: o curandeiro da seita é `Suporte`; o
   guarda-costas, `Tank`.
 - NPC que não luta não precisa de `ficha_ameaca`.
+- O que a ameaça tem de único (voo, sopro, imunidade, habilidade de
+  comando) vai em `ajustes`, sem trocar a classe: ver `FORMATO_DA_FICHA.md`.

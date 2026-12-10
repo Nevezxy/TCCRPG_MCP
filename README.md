@@ -21,11 +21,11 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `ler_guia_de_criacao` | Como criar bem: fluxo, escala, ameaças, exemplos (a skill abaixo) | não |
 | `ler_diretrizes` | Seções, campos e regras de escala de cada tipo | não |
 | `listar_capitulos_do_manual` / `ler_manual` | Regras do sistema | não |
-| `importar_no_mundo` | Cria pastas, entidades e conexões (até 100, tudo ou nada) | só com `simular=false` |
+| `importar_no_mundo` | Cria pastas, entidades e conexões (até 100, tudo ou nada); NPC e criatura com ficha de ameaça do sistema, personalizada por ajustes | só com `simular=false` |
 | `importar_personagem` | Cria um personagem seu (ficha TCC) com atributos, perícias, itens, armas, técnicas, poderes e habilidades | só com `simular=false` |
 | `listar_personagens` / `ler_personagem` | Suas fichas, inteiras, com o id de cada linha | não |
 | `editar_personagem` | Muda campos, atributos, perícias, status e adiciona/altera/remove itens, armas, técnicas... de uma ficha sua (tudo ou nada) | só com `simular=false`; exige o escopo "fichas" |
-| `editar_mundo` | Muda campos e seções do texto, liga/desliga conexões e apaga entidades do Mundo (tudo ou nada; apagar vai para a lixeira) | só com `simular=false`; exige o escopo "edicao" |
+| `editar_mundo` | Muda campos e seções do texto, ajusta fichas de NPC/criatura, liga/desliga conexões e apaga entidades do Mundo (tudo ou nada; apagar vai para a lixeira) | só com `simular=false`; exige o escopo "edicao" |
 | `ver_lixeira` / `restaurar_da_lixeira` | O que foi apagado nos últimos 30 dias, e trazer de volta com os mesmos ids | restaurar, sim; exige o escopo "edicao" |
 
 Cada poder é uma opção que **você** marca ao conectar (ou ao criar a chave):

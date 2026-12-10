@@ -81,6 +81,16 @@ Para inimigos e aliados de combate, use `ficha_ameaca` no item:
 balanceada pelo Capítulo 9 do sistema; não invente números. Veja
 `references/AMEACAS.md` para escolher classe, papel e nível.
 
+Para uma ameaça **personalizada** (o dragão que voa e cospe fogo, a capitã
+com uma habilidade de comando), acrescente `ajustes` à `ficha_ameaca`:
+`substituir` campos, `adicionar` e `remover` habilidades, perícias,
+sentidos, movimentos e equipamentos. A base continua balanceada; só o que é
+único muda. Quando nenhuma classe serve, escreva a ficha inteira em
+`dados.ficha`. Formato, opções exatas e exemplos:
+`references/FORMATO_DA_FICHA.md`. Os selects do editor só aceitam as opções
+da lista ("2 Ações", "Visão no Escuro"): o servidor recusa o resto e diz o
+caminho do erro.
+
 Para dúvidas de regra (perícias, DT, condições, habilidades), consulte o
 manual: `listar_capitulos_do_manual` e `ler_manual`. Cite o que leu em vez de
 supor.
@@ -129,6 +139,8 @@ confirmar, gravar. Exige a permissão "editar e apagar no Mundo".
   `##`.
 - Relações (`localizacao`, `lider_npc`, `pasta`...) recebem o id de algo da
   mesma campanha. Imagens não mudam por aqui.
+- Ficha de NPC/criatura que já existe: `ajustes_ficha` (mesmo formato dos
+  `ajustes` da ameaça) muda só o pedido; a prévia lista cada mudança.
 - **Apague só o que o usuário pediu**, e diga na prévia o que vai junto
   (`vai_junto`: conexões, notas). Tudo vai para a lixeira por 30 dias:
   `ver_lixeira` e `restaurar_da_lixeira` desfazem, com os mesmos ids.

@@ -181,6 +181,12 @@ def test_ferramentas_que_mudam_algo():
         assert ferramentas[nome].input_schema["properties"]["simular"]["default"] is True
 
 
+def test_formato_da_ficha_no_recurso_e_no_guia():
+    [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://formato-da-ficha"))
+    assert '"ajustes"' in conteudo.content and "Visão no Escuro" in conteudo.content
+    assert "references/FORMATO_DA_FICHA.md" in servidor.texto_do_guia()
+
+
 def test_recurso_formato_do_lote():
     [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://formato-do-lote"))
     assert '"entidades"' in conteudo.content
