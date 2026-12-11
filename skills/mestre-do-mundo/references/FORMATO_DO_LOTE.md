@@ -30,8 +30,12 @@ Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
   não são importáveis.)
 - O item só tem `ref`, `tipo`, `dados` e `ficha_ameaca`. Tudo o que é da
   entidade vai em `dados`, inclusive a pasta: "pasta": "@ref-da-pasta".
-- `dados` são os campos da entidade (os mesmos da tela). `conteudo` é texto
-  com seções "# Título"; sem `conteudo`, a entidade nasce com as seções do tipo.
+- `dados` são os campos da entidade (os mesmos da tela), com os nomes de
+  `ler_diretrizes` → `campos_das_entidades` (`comuns` + `por_tipo`): idade,
+  ocupação e estado do NPC, por exemplo, são `idade`, `ocupacao` e
+  `estado_atual`. Campo que o tipo não tem é erro (o erro lista os aceitos);
+  opção inválida também (o erro lista as opções). `conteudo` é texto com
+  seções "# Título"; sem `conteudo`, a entidade nasce com as seções do tipo.
 - `ficha_ameaca` (npc e criatura) gera a ficha pelo Capítulo 9; se classe,
   papel ou nível forem inválidos, o erro lista as opções. Com `"ajustes"`
   (substituir/adicionar/remover) a ameaça vira personalizada; ou escreva a
