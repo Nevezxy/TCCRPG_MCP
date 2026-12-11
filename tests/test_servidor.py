@@ -301,3 +301,37 @@ def test_lixeira(api):
     assert chamar("ver_lixeira", campanha=3)["itens"][0]["id"] == 5
     assert chamar("restaurar_da_lixeira", campanha=3, item=5)["restaurado"]["id"] == 12
     assert rota.called
+
+
+def test_listar_sistemas(api):
+    api.get("/sistema/ia/sistemas/").respond(200, json=[{"id": 1, "nome": "TCC"}])
+    assert chamar("listar_sistemas") == [{"id": 1, "nome": "TCC"}]
+
+
+def test_buscar_na_biblioteca_manda_so_os_filtros_dados(api):
+    rota = api.get("/sistema/ia/biblioteca/").respond(200, json={"resultados": [], "total": 0})
+    chamar("buscar_na_biblioteca", termo=" espada ", sistema=1)
+    assert dict(rota.calls.last.request.url.params) == {"termo": "espada", "sistema": "1"}
+    chamar("buscar_na_biblioteca", tipo="habilidades", tag="Círculo 3", pagina=2)
+    assert dict(rota.calls.last.request.url.params) == {"tipo": "habilidades", "tag": "Círculo 3", "pagina": "2"}
+
+
+def test_buscar_na_biblioteca_devolve_o_erro_da_api(api):
+    api.get("/sistema/ia/biblioteca/").respond(400, json={"erro": 'Informe "termo", "tipo" ou "tag".'})
+    with pytest.raises(ToolError, match="termo"):
+        chamar("buscar_na_biblioteca")
+
+
+def test_ler_da_biblioteca(api):
+    api.get("/sistema/ia/biblioteca/armas/40/").respond(200, json={"id": 40, "nome": "Espada Longa"})
+    assert chamar("ler_da_biblioteca", tipo="armas", id=40)["nome"] == "Espada Longa"
+
+
+def test_ler_da_biblioteca_recusa_tipo_desconhecido_sem_chamar_a_api(api):
+    with pytest.raises(ToolError, match="itens, armas"):
+        chamar("ler_da_biblioteca", tipo="../usuario", id=1)
+    assert not api.calls
+
+
+def test_formato_do_personagem_explica_a_biblioteca():
+    assert '"da_biblioteca"' in servidor.FORMATO_DO_PERSONAGEM
