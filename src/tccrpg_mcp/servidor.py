@@ -412,7 +412,10 @@ async def ler_personagem(id: int) -> dict[str, Any]:
     """A ficha inteira de um personagem do usuário, no formato de
     `importar_personagem`, com o `id` de cada item, arma, armadura, técnica,
     poder e habilidade (para `editar_personagem`). `sistemas` são as
-    bibliotecas que a ficha usa (filtro `sistema` de `buscar_na_biblioteca`). `status` traz valor atual
+    bibliotecas que a ficha usa (filtro `sistema` de `buscar_na_biblioteca`).
+    Cada habilidade traz `aprimoramentos` (as evoluções, como o "Círculos
+    Superiores" de uma magia), só para leitura: não os mande de volta em
+    `editar_personagem`. `status` traz valor atual
     e máximo (vida, mana...). `editavel` diz se dá para editar pelo conector
     (fichas de D&D e arquivadas pelo plano só se leem)."""
     return await _get(f"/personagem/{id}/ia/")
