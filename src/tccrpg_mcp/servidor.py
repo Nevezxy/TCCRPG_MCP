@@ -347,7 +347,8 @@ Personagem (`importar_personagem`), ficha TCC. Até 100 linhas filhas; tudo ou n
   "tecnicas": [{"nome": "...", "descricao": "...", "mecanica": "...", "limitacoes": "..."}],
   "poderes": [{"nome": "...", "descricao": "...", "custo": 1, "tag": "..."}],
   "habilidades": [{"nome": "...", "descricao": "...", "custo": 2, "nivel": 1, "execucao": "1 Ação",
-                   "alcance": "Curto", "alvo_area": "Um Alvo", "duracao": "Instantânea", "resistencia": "Nenhuma"}],
+                   "alcance": "Curto", "alvo_area": "Um Alvo", "duracao": "Instantânea", "resistencia": "Nenhuma",
+                   "aprimoramentos": [{"nome": "Círculos Superiores", "descricao": "...", "custo": 1}]}],
   "campanha": 12
 }
 
@@ -357,6 +358,8 @@ Personagem (`importar_personagem`), ficha TCC. Até 100 linhas filhas; tudo ou n
 - Cada parte aceita só os campos do exemplo (e peso/valor/qualidade/consumivel nos
   itens, armas e armaduras; ataque/dano_extra/margem_critico/critico/empunhadura nas
   armas). Imagens, bônus e automações se acertam no app depois.
+- `aprimoramentos` de uma habilidade: as evoluções em ordem (nome, descricao, custo e,
+  se quiser, ordem). Não combine com "da_biblioteca", que já traz os do catálogo.
 - Da biblioteca: em itens, armas, armaduras, poderes e habilidades, um objeto
   {"da_biblioteca": <id>} copia a entrada do catálogo inteira (campos, imagem e,
   nas habilidades, os aprimoramentos), como o "Adicionar da Biblioteca" do app. O que
@@ -414,8 +417,8 @@ async def ler_personagem(id: int) -> dict[str, Any]:
     poder e habilidade (para `editar_personagem`). `sistemas` são as
     bibliotecas que a ficha usa (filtro `sistema` de `buscar_na_biblioteca`).
     Cada habilidade traz `aprimoramentos` (as evoluções, como o "Círculos
-    Superiores" de uma magia), só para leitura: não os mande de volta em
-    `editar_personagem`. `status` traz valor atual
+    Superiores" de uma magia), com o id de cada um para `editar_personagem`.
+    `status` traz valor atual
     e máximo (vida, mana...). `editavel` diz se dá para editar pelo conector
     (fichas de D&D e arquivadas pelo plano só se leem)."""
     return await _get(f"/personagem/{id}/ia/")
@@ -436,6 +439,15 @@ async def editar_personagem(id: int, mudancas: dict[str, Any], simular: bool = T
      "armas": {"adicionar": [{"nome": "Arco", "dano": "1d8"}],
                "alterar": [{"id": 31, "dano": "1d6"}],
                "remover": [32]}}
+
+    Aprimoramentos de uma habilidade vão dentro dela. Ao adicionar a
+    habilidade, uma lista: {"nome": "Raio", "aprimoramentos": [{"nome": "...",
+    "custo": 1}]}. Numa que já existe, adicionar/alterar/remover com os ids
+    da leitura (nunca a lista inteira de volta, que é recusada):
+    {"habilidades": {"alterar": [{"id": 51, "aprimoramentos": {
+        "adicionar": [{"nome": "Chamas Persistentes", "custo": 3}],
+        "alterar": [{"id": 9, "custo": 2}], "remover": [10]}}]}}
+    Campos: nome, descricao, custo, ordem (sem ordem, entra no fim).
 
     Partes com adicionar/alterar/remover: itens, armas, armaduras, tecnicas,
     poderes, habilidades (mesmos campos de `importar_personagem`). Para
