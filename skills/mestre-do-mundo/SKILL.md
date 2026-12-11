@@ -137,6 +137,9 @@ gravar.
 - Erro de permissão ao editar = a conexão não tem "edição das suas fichas".
   Diga ao usuário para reconectar marcando essa opção (Perfil → Integrações).
 - Subir de nível: confira no manual o que o nível dá antes de propor números.
+- Habilidades vêm com `aprimoramentos` (só leitura): use-os para explicar o
+  que a habilidade faz em círculos ou níveis maiores, mas não os mande de volta
+  no `alterar`; o app é quem os edita.
 - `sistemas` da ficha diz em quais bibliotecas buscar primeiro. Para dar um
   item do catálogo: `{"itens": {"adicionar": [{"da_biblioteca": <id>}]}}`.
 
