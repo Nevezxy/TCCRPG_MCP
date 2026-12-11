@@ -18,7 +18,8 @@ também funciona: veja "Sem o conector" no fim.
 1. **Campanha**: `listar_campanhas`. Se houver mais de uma e o pedido não
    disser qual, pergunte.
 2. **Regras**: `ler_diretrizes` uma vez por conversa, antes do primeiro lote.
-   Ela diz as seções de cada tipo, os campos e as regras de escala. É a fonte
+   Ela diz as seções de cada tipo, os campos (`campos_das_entidades`: nome,
+   tipo do valor e opções de cada um) e as regras de escala. É a fonte
    de verdade: se esta skill e as diretrizes divergirem, valem as diretrizes.
 3. **O que já existe**: `ler_arvore_do_mundo` e `buscar_no_mundo` pelos nomes
    que você vai criar. Não duplique: ligue o novo ao existente com
@@ -46,8 +47,9 @@ Nunca grave sem confirmação. Para mudar ou apagar o que já existe, veja
 - **Segredos** do mestre vão na seção `# Segredos`. Uma entidade que os
   jogadores ainda não podem ver inteira leva `"visivel_para_jogadores": false`
   em `dados`. Pergunte quando não estiver claro.
-- Campos estruturados (escala do local, dano da arma, custo do poder…) vão em
-  `dados` com os nomes das diretrizes, não no texto.
+- Campos estruturados (idade e ocupação do NPC, escala do local, dano da
+  arma, custo do poder…) vão em `dados` com os nomes de
+  `campos_das_entidades`, não no texto. Preencha os que o pedido dá.
 - Em `dados`, campo que aponta para outra entidade (`pasta`, `localizacao`…)
   leva `"@ref"` de um item do lote ou o **id numérico** de algo existente.
   O formato `{"tipo": ..., "id": ...}` é só para `conexoes[].de` e `.para`.

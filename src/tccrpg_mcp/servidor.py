@@ -212,8 +212,11 @@ async def tipos_de_conexao() -> list[dict[str, Any]]:
 @mcp.tool(annotations=LEITURA)
 async def ler_diretrizes() -> dict[str, Any]:
     """As diretrizes de criação do projeto: o texto (como escrever cada tipo),
-    as seções e os campos estruturados de cada tipo e as regras de escala dos
-    locais. Leia antes do primeiro lote."""
+    as seções de cada tipo, as regras de escala dos locais e, em
+    `campos_das_entidades`, os campos que cada tipo aceita em `dados`
+    (`comuns` a todos + `por_tipo`): o nome exato, o tipo do valor, as
+    opções e para onde aponta cada relação. Use só esses nomes: um campo
+    que o tipo não tem é erro. Leia antes do primeiro lote."""
     return await _get("/campanha/ia/diretrizes/")
 
 

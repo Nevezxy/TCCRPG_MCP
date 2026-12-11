@@ -1,6 +1,6 @@
 [project]
 name = "tccrpg-mcp"
-version = "0.7.2"
+version = "0.7.3"
 description = "Servidor MCP do TCC RPG: deixa uma IA ler o Mundo da campanha e criar entidades nele."
 readme = "README.md"
 requires-python = ">=3.11"

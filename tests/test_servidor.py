@@ -339,3 +339,13 @@ def test_formato_do_personagem_explica_a_biblioteca():
 
 def test_formato_do_personagem_mostra_os_aprimoramentos():
     assert '"aprimoramentos": [{"nome": "Círculos Superiores"' in servidor.FORMATO_DO_PERSONAGEM
+
+
+def test_ler_diretrizes_traz_o_catalogo_de_campos(api):
+    """A IA só acerta "ocupacao" e "localizacao" se ler os nomes de algum lugar."""
+    catalogo = {"comuns": {"pasta": "pasta (id ou @ref)"},
+                "por_tipo": {"npc": {"ocupacao": "texto até 200", "localizacao": "local (id ou @ref)"}}}
+    api.get("/campanha/ia/diretrizes/").respond(json={"texto": "...", "campos_das_entidades": catalogo})
+    assert chamar("ler_diretrizes")["campos_das_entidades"] == catalogo
+    [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://formato-do-lote"))
+    assert "campos_das_entidades" in conteudo.content
