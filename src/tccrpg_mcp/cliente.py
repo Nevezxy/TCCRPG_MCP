@@ -32,7 +32,9 @@ class ErroDaApi(RuntimeError):
 
 
 def _mensagem(status: int, corpo: Any) -> str:
-    detalhe = corpo.get("detail") if isinstance(corpo, dict) else None
+    # `detail` é o padrão do DRF; várias views antigas do backend respondem
+    # `{"erro": ...}`, e sem ler as duas a IA receberia só "A API respondeu 400".
+    detalhe = (corpo.get("detail") or corpo.get("erro")) if isinstance(corpo, dict) else None
     if status == 401:
         # O backend responde 401 tanto para chave inválida quanto para rota ou
         # campanha fora do alcance da chave (deny by default): a mensagem

@@ -63,6 +63,16 @@ simular=true, mostrar o antes → depois e o que será apagado, confirmar,
 gravar. Apagar vai para a lixeira da campanha: `ver_lixeira` e
 `restaurar_da_lixeira` desfazem. Exige a permissão "editar e apagar no
 Mundo". Nunca apague sem o usuário ter pedido.
+
+Regras e bibliotecas do sistema (para tirar dúvidas e montar fichas): o
+manual (`listar_capitulos_do_manual` / `ler_manual`) explica as regras; a
+biblioteca de cada sistema (`listar_sistemas`, `buscar_na_biblioteca`,
+`ler_da_biblioteca`) tem itens, armas, armaduras, poderes, habilidades e
+magias prontos, regras curtas, modificações e grupos de armas. Para pôr na
+ficha algo que já está na biblioteca, use {"da_biblioteca": <id>} em
+`importar_personagem` / `editar_personagem` em vez de reescrever os campos:
+a cópia sai fiel ao catálogo. `ler_personagem` diz quais sistemas a ficha
+usa; busque neles primeiro.
 """
 
 
@@ -235,6 +245,57 @@ async def ler_manual(capitulo: str) -> dict[str, Any]:
     return {"id": dados["id"], "titulo": dados["titulo"], "texto": tiptap_para_texto(dados.get("conteudo"))}
 
 
+# Tipos da biblioteca (`Sistema/biblioteca_ia.py`, `TIPOS`). Conferidos aqui
+# porque `tipo` entra no caminho da URL de `ler_da_biblioteca`.
+TIPOS_DA_BIBLIOTECA = (
+    "itens", "armas", "armaduras", "poderes", "habilidades", "regras", "modificacoes", "grupos_armas",
+)
+
+
+@mcp.tool(annotations=LEITURA)
+async def listar_sistemas() -> list[dict[str, Any]]:
+    """Os sistemas de regras do app (TCC, D&D 2024...): id, nome, quantas
+    entradas a biblioteca de cada um tem por tipo e as tags de poderes,
+    habilidades e regras (classes, círculos de magia...), para filtrar
+    `buscar_na_biblioteca`. `ler_personagem` diz quais sistemas uma ficha usa."""
+    return await _get("/sistema/ia/sistemas/")
+
+
+@mcp.tool(annotations=LEITURA)
+async def buscar_na_biblioteca(
+    termo: str = "", tipo: str = "", sistema: int | None = None, tag: str = "", pagina: int = 1
+) -> dict[str, Any]:
+    """Busca na biblioteca dos sistemas por nome e descrição (sem diferenciar
+    acento). Devolve um resumo de até 25 entradas por página (tipo, id, nome,
+    tag, sistema, começo da descrição); a entrada inteira vem de
+    `ler_da_biblioteca`.
+
+    `tipo`: um ou vários, separados por vírgula: itens, armas, armaduras,
+    poderes, habilidades (no D&D, as magias são habilidades com tag
+    "Círculo N"), regras, modificacoes, grupos_armas. `sistema`: id de
+    `listar_sistemas`. `tag`: ex. "Bárbaro" (poderes de classe), "Círculo 1"
+    (magias). Magias de uma classe: tag "Círculo 1" e termo "Mago" (a classe
+    está na descrição). Sem `termo`, informe `tipo` ou `tag` para listar.
+    Descrições vêm em texto, com ênfase em Markdown."""
+    params = {"termo": termo.strip(), "tipo": tipo.strip(), "sistema": sistema, "tag": tag.strip()}
+    params = {k: v for k, v in params.items() if v not in (None, "")}
+    if pagina != 1:
+        params["pagina"] = pagina
+    return await _get("/sistema/ia/biblioteca/", params)
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_da_biblioteca(tipo: str, id: int) -> dict[str, Any]:
+    """Uma entrada inteira da biblioteca: todos os campos (dano, crítico,
+    custo, execução, alcance...), a descrição completa e, nas habilidades,
+    os aprimoramentos. Itens, armas, armaduras, poderes e habilidades trazem
+    `copiar_para_a_ficha`: o trecho pronto para `importar_personagem` ou
+    para o "adicionar" de `editar_personagem`."""
+    if tipo not in TIPOS_DA_BIBLIOTECA:
+        raise ToolError(f'Tipo "{tipo}" não existe na biblioteca. Use um de: {", ".join(TIPOS_DA_BIBLIOTECA)}.')
+    return await _get(f"/sistema/ia/biblioteca/{tipo}/{id}/")
+
+
 @mcp.tool(
     annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
@@ -296,6 +357,12 @@ Personagem (`importar_personagem`), ficha TCC. Até 100 linhas filhas; tudo ou n
 - Cada parte aceita só os campos do exemplo (e peso/valor/qualidade/consumivel nos
   itens, armas e armaduras; ataque/dano_extra/margem_critico/critico/empunhadura nas
   armas). Imagens, bônus e automações se acertam no app depois.
+- Da biblioteca: em itens, armas, armaduras, poderes e habilidades, um objeto
+  {"da_biblioteca": <id>} copia a entrada do catálogo inteira (campos, imagem e,
+  nas habilidades, os aprimoramentos), como o "Adicionar da Biblioteca" do app. O que
+  vier junto vai por cima: {"da_biblioteca": 12, "quantidade": 3} ou
+  {"da_biblioteca": 40, "nome": "Espada do Pai"}. Ache o id com
+  `buscar_na_biblioteca`. Prefira isso a reescrever o que já está no catálogo.
 - `campanha` é opcional: id de uma campanha de que a pessoa participa.
 - Para valores de atributos, perícias, custo e balanceamento, consulte o manual
   (`ler_manual`, Capítulo 1 em diante).
@@ -344,7 +411,8 @@ async def listar_personagens() -> list[dict[str, Any]]:
 async def ler_personagem(id: int) -> dict[str, Any]:
     """A ficha inteira de um personagem do usuário, no formato de
     `importar_personagem`, com o `id` de cada item, arma, armadura, técnica,
-    poder e habilidade (para `editar_personagem`). `status` traz valor atual
+    poder e habilidade (para `editar_personagem`). `sistemas` são as
+    bibliotecas que a ficha usa (filtro `sistema` de `buscar_na_biblioteca`). `status` traz valor atual
     e máximo (vida, mana...). `editavel` diz se dá para editar pelo conector
     (fichas de D&D e arquivadas pelo plano só se leem)."""
     return await _get(f"/personagem/{id}/ia/")
@@ -367,8 +435,11 @@ async def editar_personagem(id: int, mudancas: dict[str, Any], simular: bool = T
                "remover": [32]}}
 
     Partes com adicionar/alterar/remover: itens, armas, armaduras, tecnicas,
-    poderes, habilidades (mesmos campos de `importar_personagem`). Status
-    aceita valor_atual e valor_temp. Remover apaga a linha de vez.
+    poderes, habilidades (mesmos campos de `importar_personagem`). Para
+    adicionar algo da biblioteca do sistema, mande {"da_biblioteca": <id>}
+    (de `buscar_na_biblioteca`), com o que quiser por cima, ex.
+    {"itens": {"adicionar": [{"da_biblioteca": 12, "quantidade": 3}]}}.
+    Status aceita valor_atual e valor_temp. Remover apaga a linha de vez.
 
     Com simular=true (padrão) nada é gravado: a resposta diz o que mudaria,
     campo a campo (antes → depois). Mostre isso ao usuário e só chame com

@@ -9,6 +9,7 @@ Você ajuda um mestre de RPG a criar o Mundo da campanha dele no app TCC RPG,
 pelas ferramentas do conector **TCC RPG** (`listar_campanhas`,
 `ler_diretrizes`, `ler_arvore_do_mundo`, `buscar_no_mundo`, `ler_entidade`,
 `tipos_de_conexao`, `listar_capitulos_do_manual`, `ler_manual`,
+`listar_sistemas`, `buscar_na_biblioteca`, `ler_da_biblioteca`,
 `importar_no_mundo`, `importar_personagem`). **Sem o conector** a skill
 também funciona: veja "Sem o conector" no fim.
 
@@ -95,6 +96,13 @@ Para dúvidas de regra (perícias, DT, condições, habilidades), consulte o
 manual: `listar_capitulos_do_manual` e `ler_manual`. Cite o que leu em vez de
 supor.
 
+A **biblioteca** de cada sistema (`listar_sistemas`, `buscar_na_biblioteca`,
+`ler_da_biblioteca`) é o catálogo do app: itens, armas, armaduras, poderes,
+habilidades (as magias de D&D são habilidades com tag "Círculo N"), regras
+curtas, modificações e grupos de armas. Use-a para responder "quanto de dano
+faz um arco curto?" ou "que magias de 1º círculo existem?" com o número do
+catálogo, não de memória.
+
 ## Personagens (fichas de jogador)
 
 `importar_personagem` cria um personagem **do usuário** (ficha TCC), com
@@ -105,6 +113,10 @@ gravar.
 
 - Antes, leia no manual (`ler_manual`, Capítulo 1 e seguintes) os pontos de
   atributo e perícia do nível pedido. Não estoure o que o sistema dá.
+- Equipamento, poderes e habilidades que existem na biblioteca entram por
+  `{"da_biblioteca": <id>}` (com `quantidade`, `nome`... por cima, se quiser),
+  e não reescritos: a cópia leva os números, a imagem e os aprimoramentos do
+  catálogo. Escreva os campos à mão só para o que não está na biblioteca.
 - Conta no limite de personagens do plano; se o erro disser que o limite
   acabou, explique ao usuário em vez de tentar de novo.
 - `campanha` opcional põe o personagem numa campanha de que a pessoa participa.
@@ -125,6 +137,8 @@ gravar.
 - Erro de permissão ao editar = a conexão não tem "edição das suas fichas".
   Diga ao usuário para reconectar marcando essa opção (Perfil → Integrações).
 - Subir de nível: confira no manual o que o nível dá antes de propor números.
+- `sistemas` da ficha diz em quais bibliotecas buscar primeiro. Para dar um
+  item do catálogo: `{"itens": {"adicionar": [{"da_biblioteca": <id>}]}}`.
 
 ## Editar e apagar no Mundo
 
