@@ -335,3 +335,7 @@ def test_ler_da_biblioteca_recusa_tipo_desconhecido_sem_chamar_a_api(api):
 
 def test_formato_do_personagem_explica_a_biblioteca():
     assert '"da_biblioteca"' in servidor.FORMATO_DO_PERSONAGEM
+
+
+def test_formato_do_personagem_mostra_os_aprimoramentos():
+    assert '"aprimoramentos": [{"nome": "Círculos Superiores"' in servidor.FORMATO_DO_PERSONAGEM
