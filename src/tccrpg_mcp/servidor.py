@@ -109,6 +109,12 @@ ficha algo que já está na biblioteca, use {"da_biblioteca": <id>} em
 `importar_personagem` / `editar_personagem` em vez de reescrever os campos:
 a cópia sai fiel ao catálogo. `ler_personagem` diz quais sistemas a ficha
 usa; busque neles primeiro.
+
+Editar o próprio manual (o livro do Sistema RPG) é só para superusuário, o
+autor: `ler_blocos_do_manual` (blocos numerados e a revisão) →
+`editar_manual` com simular=true → mostrar o antes → depois → confirmar →
+gravar. `criar_capitulo_do_manual` acrescenta um capítulo no fim. Exige a
+conexão com "Acesso completo". Nunca mude o livro sem o usuário ter pedido.
 """
 
 
@@ -398,15 +404,109 @@ async def ler_manual(capitulo: str) -> dict[str, Any]:
     parte do título (ex.: "Perícias")."""
     capitulo = capitulo.strip()
     if not _UUID.match(capitulo):
-        manual = await _get("/sistema/manual-rpg/")
-        achados = [c for c in manual.get("capitulos", []) if capitulo.lower() in c["titulo"].lower()]
-        if not achados:
-            titulos = ", ".join(c["titulo"] for c in manual.get("capitulos", []))
-            raise ToolError(f'Nenhum capítulo com "{capitulo}" no título. Capítulos: {titulos}.')
-        dados = achados[0]
+        dados = await _capitulo_por_titulo(capitulo)
     else:
         dados = await _get(f"/sistema/manual-rpg/capitulos/{capitulo}/")
     return {"id": dados["id"], "titulo": dados["titulo"], "texto": tiptap_para_texto(dados.get("conteudo"))}
+
+
+async def _capitulo_por_titulo(trecho: str) -> dict[str, Any]:
+    manual = await _get("/sistema/manual-rpg/")
+    achados = [c for c in manual.get("capitulos", []) if trecho.lower() in c["titulo"].lower()]
+    if not achados:
+        titulos = ", ".join(c["titulo"] for c in manual.get("capitulos", []))
+        raise ToolError(f'Nenhum capítulo com "{trecho}" no título. Capítulos: {titulos}.')
+    return achados[0]
+
+
+async def _id_do_capitulo(capitulo: str) -> str:
+    capitulo = capitulo.strip()
+    return capitulo if _UUID.match(capitulo) else (await _capitulo_por_titulo(capitulo))["id"]
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_blocos_do_manual(capitulo: str, inicio: int = 1, busca: str = "") -> dict[str, Any]:
+    """Os blocos de texto de um capítulo do manual (parágrafos, títulos,
+    código), numerados, com "onde" estão (tabela/linha/coluna, lista,
+    destaque, colunas) e a `revisao` do capítulo. É a leitura para editar com
+    `editar_manual`: os números e a revisão vêm daqui. `capitulo`: id ou parte
+    do título. `busca` filtra os blocos com o termo; páginas de até 150
+    blocos (`proximo_inicio` diz de onde seguir)."""
+    params: dict[str, Any] = {"inicio": inicio}
+    if busca.strip():
+        params["busca"] = busca.strip()
+    return await _get(f"/sistema/ia/manual/{await _id_do_capitulo(capitulo)}/blocos/", params)
+
+
+def _lista(valor: list[dict[str, Any]] | str, exemplo: str) -> list[dict[str, Any]]:
+    """Como `_objeto`, para as ferramentas cujo corpo é uma lista."""
+    if isinstance(valor, str):
+        # Embrulhada num objeto para reaproveitar as mensagens de JSON cortado.
+        valor = _objeto('{"lista": ' + valor.strip() + "}", exemplo)["lista"]
+    if not isinstance(valor, list) or not all(isinstance(item, dict) for item in valor):
+        raise ToolError(f"Mande uma lista de objetos, como {exemplo}.")
+    return valor
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def editar_manual(
+    capitulo: str, revisao: int, operacoes: list[dict[str, Any]] | str, simular: bool = True
+) -> dict[str, Any]:
+    """Edita um capítulo do Sistema RPG (o livro de `/sistema-rpg`), tudo ou
+    nada. Só para superusuário (o autor do livro). Leia antes com
+    `ler_blocos_do_manual`: `revisao` e os números dos blocos vêm de lá, e
+    todos os números de um pedido são os dessa leitura, mesmo depois de uma
+    inserção. A diagramação (colunas, tabelas, fontes, recuos) é preservada:
+    você só mexe no texto.
+
+    [{"acao": "trocar", "procurar": "DT 15", "por": "DT 12"},
+     {"acao": "trocar", "bloco": 7, "procurar": "1d6", "por": "1d8"},
+     {"acao": "reescrever", "bloco": 12, "texto": "Novo texto com **negrito** e *itálico*."},
+     {"acao": "inserir_depois", "bloco": 12, "texto": "Parágrafo novo.\n\nOutro."},
+     {"acao": "inserir_antes", "bloco": 20, "tipo": "titulo", "nivel": 3, "texto": "Descanso"},
+     {"acao": "remover", "bloco": 31},
+     {"acao": "titulo", "texto": "Perícias e Testes"}]
+
+    - `trocar`: trecho exato (copie de `ler_blocos_do_manual`); o novo herda
+      a formatação do trecho. Sem `bloco`, procura no capítulo todo; se
+      aparecer em mais de um lugar, diga o `bloco` ou mande "todas": true.
+      Prefira `trocar` a `reescrever` para mudanças pequenas.
+    - `reescrever`: o bloco inteiro; guarda fonte, cor e alinhamento.
+    - `inserir_*`: parágrafo (padrão) ou título, com o estilo do vizinho.
+      Linha em branco separa parágrafos.
+    - `remover`: tira o bloco. Só com pedido explícito do usuário (dá para
+      voltar pelo histórico de versões no site).
+
+    Com simular=true (padrão) nada é gravado: a resposta traz o antes →
+    depois de cada bloco. Mostre ao usuário e só chame com simular=false
+    depois que ele confirmar. Gravar entra no histórico de versões do
+    capítulo. Exige superusuário e conexão com "Acesso completo"."""
+    corpo = {"revisao": revisao, "operacoes": _lista(operacoes, '[{"acao": "trocar", ...}]')}
+    return await _gravar(
+        f"/sistema/ia/manual/{await _id_do_capitulo(capitulo)}/editar/", corpo, simular, "A edição do manual",
+        PROXIMO_PASSO_MUDANCAS,
+    )
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def criar_capitulo_do_manual(titulo: str, texto: str, simular: bool = True) -> dict[str, Any]:
+    """Capítulo novo no fim do Sistema RPG, a partir de texto: `#`, `##`...
+    no começo da linha viram títulos, linha em branco separa parágrafos,
+    `**negrito**` e `*itálico*` valem. Só para superusuário. Diagramação mais
+    rica (colunas, tabelas) é no editor do site. Com simular=true (padrão)
+    nada é gravado; mostre a prévia e só grave com simular=false depois que o
+    usuário confirmar. Exige conexão com "Acesso completo"."""
+    return await _gravar(
+        "/sistema/ia/manual/capitulos/", {"titulo": titulo, "texto": texto}, simular, "O capítulo", PROXIMO_PASSO
+    )
 
 
 # Tipos da biblioteca (`Sistema/biblioteca_ia.py`, `TIPOS`). Conferidos aqui
