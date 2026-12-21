@@ -70,6 +70,11 @@ e os passos para cada IA. Em resumo:
 - **Cursor / VS Code**: `{"url": "https://<api>/mcp"}` na configuração de MCP;
   o editor abre o login sozinho.
 
+Para mudar o que uma IA já conectada pode fazer (por exemplo, liberar a
+edição das fichas ou o Escudo do Mestre), não precisa desconectar: em
+**Perfil → Integrações**, use "Permissões" na conexão. Vale na próxima
+chamada da IA. O site também avisa, ao entrar, quando há permissões novas.
+
 Faz parte dos planos pagos e do Amigo do TCC RPG. No plano grátis, use o
 servidor local abaixo (com uma chave) ou "Importar no Mundo" no app.
 

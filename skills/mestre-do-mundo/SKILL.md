@@ -252,7 +252,8 @@ gravar.
 - `remover` apaga de vez. Na prévia, liste o que será removido pelo nome.
 - `editavel: false` (D&D ou ficha arquivada pelo plano): explique e pare.
 - Erro de permissão ao editar = a conexão não tem "edição das suas fichas".
-  Diga ao usuário para reconectar marcando essa opção (Perfil → Integrações).
+  Diga ao usuário para aumentar a permissão da conexão no site (Perfil →
+  Integrações → "Permissões"): vale na hora, sem reconectar.
 - Subir de nível: confira no manual o que o nível dá antes de propor números.
 - Habilidades vêm com `aprimoramentos` (as evoluções), cada um com id. Para
   mudá-los, `alterar` a habilidade com `"aprimoramentos": {"adicionar": [...],
@@ -287,7 +288,8 @@ confirmar, gravar. Exige a permissão "editar e apagar no Mundo".
 - Trocar uma conexão de tipo = `remover` a antiga e `adicionar` a nova no
   mesmo lote.
 - Erro de permissão = a conexão não tem "editar e apagar no Mundo". Diga ao
-  usuário para reconectar marcando essa opção (Perfil → Integrações).
+  usuário para aumentar a permissão da conexão no site (Perfil → Integrações
+  → "Permissões"): vale na hora, sem reconectar.
 
 Sem o conector, a IA não edita: descreva a mudança para o mestre fazer no app.
 
