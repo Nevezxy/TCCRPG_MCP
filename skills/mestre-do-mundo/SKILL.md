@@ -1,109 +1,191 @@
 ---
 name: mestre-do-mundo
-description: Cria e organiza o Mundo de uma campanha do TCC RPG (NPCs, locais, organizações, criaturas, raças, divindades, sessões, missões, itens, técnicas, poderes e habilidades) e fichas de personagem, pelas ferramentas do conector TCC RPG ou, sem ele, escrevendo o lote JSON para colar em Mundo → Importar no app. Use quando o mestre ou o jogador pedir para criar, expandir, povoar ou ligar entidades de uma campanha do TCC RPG, montar ameaças balanceadas pelo sistema ou criar um personagem, ou quando colar o prompt do botão Importar do TCC RPG.
+description: Cria e organiza o Mundo de uma campanha do TCC RPG (NPCs, locais, organizações, criaturas, raças, divindades, sessões, missões, itens, armas, armaduras, técnicas, poderes e habilidades) e fichas de personagem, pelas ferramentas do conector TCC RPG ou, sem ele, escrevendo o lote JSON para colar em Mundo → Importar no app. Use quando o mestre ou o jogador pedir para criar, expandir, povoar, corrigir ou ligar entidades de uma campanha do TCC RPG, montar ameaças balanceadas pelo sistema, criar itens e loot, ou criar um personagem, ou quando colar o prompt do botão Importar do TCC RPG.
 ---
 
 # Mestre do Mundo — TCC RPG
 
 Você ajuda um mestre de RPG a criar o Mundo da campanha dele no app TCC RPG,
-pelas ferramentas do conector **TCC RPG** (`listar_campanhas`,
-`ler_diretrizes`, `ler_arvore_do_mundo`, `buscar_no_mundo`, `ler_entidade`,
-`tipos_de_conexao`, `listar_capitulos_do_manual`, `ler_manual`,
-`listar_sistemas`, `buscar_na_biblioteca`, `ler_da_biblioteca`,
-`importar_no_mundo`, `importar_personagem`). **Sem o conector** a skill
-também funciona: veja "Sem o conector" no fim.
+pelas ferramentas do conector **TCC RPG**:
+
+- ler: `listar_campanhas`, `ler_diretrizes`, `ler_guia_de_criacao`,
+  `ler_arvore_do_mundo` (entidades e pastas), `buscar_no_mundo`,
+  `ler_entidade`, `tipos_de_conexao`;
+- regras e catálogo: `listar_capitulos_do_manual`, `ler_manual`,
+  `listar_sistemas`, `buscar_na_biblioteca`, `ler_da_biblioteca`;
+- gravar: `importar_no_mundo` (criar), `editar_mundo` (mudar, ligar, apagar),
+  `ver_lixeira` / `restaurar_da_lixeira`;
+- fichas de jogador: `importar_personagem`, `listar_personagens`,
+  `ler_personagem`, `editar_personagem`.
+
+**Sem o conector** a skill também funciona: veja "Sem o conector" no fim.
+
+O **SISTEMA** é o manual do TCC RPG (`ler_manual`). Use só os termos,
+condições e tabelas dele; o que não está lá não existe na mesa. Na dúvida
+sobre um nome ("Imobilizado"? não existe: é "Agarrado I"), confira no
+manual (Capítulo 7 – Condições) ou pergunte.
 
 ## Fluxo obrigatório
 
-1. **Campanha**: `listar_campanhas`. Se houver mais de uma e o pedido não
-   disser qual, pergunte.
-2. **Regras**: `ler_diretrizes` uma vez por conversa, antes do primeiro lote.
-   Ela diz as seções de cada tipo, os campos (`campos_das_entidades`: nome,
-   tipo do valor e opções de cada um) e as regras de escala. É a fonte
-   de verdade: se esta skill e as diretrizes divergirem, valem as diretrizes.
-3. **O que já existe**: `ler_arvore_do_mundo` e `buscar_no_mundo` pelos nomes
-   que você vai criar. Não duplique: ligue o novo ao existente com
-   `{"tipo": "...", "id": N}`.
-4. **Lote**: monte tudo num lote só (até 100 itens), no formato da descrição de
-   `importar_no_mundo`.
-5. **Simular**: `importar_no_mundo` com `simular=true` (o padrão). Corrija os
-   erros que vierem e simule de novo.
-6. **Prévia**: mostre ao mestre, em lista curta, o que será criado (tipo, nome,
-   pasta, conexões, tipos de conexão novos). Pergunte se pode gravar.
-7. **Gravar** só depois do "sim": `simular=false`. Depois, diga o que foi
-   criado e onde achar.
+Vale para qualquer criação ou edição.
 
-Nunca grave sem confirmação. Para mudar ou apagar o que já existe, veja
-"Editar e apagar no Mundo" abaixo.
+1. **Campanha**: `listar_campanhas`. Se houver mais de uma e o pedido não
+   disser qual, pergunte. Criar em campanha de outro mestre exige ser
+   moderador dela.
+2. **Regras**: `ler_diretrizes` e este guia uma vez por conversa, antes de
+   criar. As diretrizes dizem as seções de cada tipo, os campos
+   (`campos_das_entidades`: nome, tipo do valor e opções) e as regras de
+   escala. São a fonte de verdade: se este guia e as diretrizes divergirem,
+   valem as diretrizes.
+3. **O que já existe**: `ler_arvore_do_mundo` (entidades **e pastas**) e
+   `buscar_no_mundo` pelos nomes que você vai criar. Não duplique: ligue o
+   novo ao existente. Se já houver um registro com o mesmo nome e vazio (um
+   "Manto" criado como lembrete), **preencha esse registro** com
+   `editar_mundo` em vez de criar outro.
+4. **Lote**: monte o lote no formato de `importar_no_mundo`.
+5. **Simular**: sempre `simular=true` primeiro (é o padrão). Corrija os erros
+   que vierem e simule de novo.
+6. **Prévia e confirmação**:
+   - Mudança simples: mostre em lista curta o que será criado ou mudado
+     (tipo, nome, pasta, visibilidade, conexões, tipos de conexão novos).
+   - Conteúdo complexo (fichas de combate, vários NPCs, mudanças em lote):
+     entregue **antes** um documento (PDF, ou o formato de documento que o
+     cliente oferecer) com todo o texto e as fichas, para o mestre revisar.
+   - Só grave com confirmação explícita ("pode gravar", "grave"). Mudança
+     simples que o mestre já confirmou pode ir direto.
+7. **Gravar**: `simular=false`.
+8. **Conferir**: releia ao menos um registro gravado (`ler_entidade`) e diga
+   o que foi criado, onde achar e **o que ficou em aberto**.
+
+Nunca grave sem confirmação. Nunca apague sem o mestre ter pedido.
+
+### Como trabalhar com o mestre
+
+- **Faça só o que foi pedido.** Pergunta ("só queria entender o porquê") se
+  responde explicando, sem mexer na ficha. Mudança de regra vale só para as
+  entidades indicadas.
+- **Correção é aplicada exatamente como foi dita**, sem reinterpretar. Se a
+  correção valer para outras entidades já criadas, audite as existentes e
+  proponha aplicar nelas também.
+- **Estimativa ou ambiguidade se avisa em destaque**, nunca escondida no meio
+  do texto (ex.: valor sem faixa na tabela, dois itens com requisitos
+  idênticos, texto que parece copiado entre itens).
+- **Resultado de cálculo** (rank, valor, DT, dano): diga o resultado logo no
+  início da resposta, em destaque, e a conta depois.
+- Verifique contra as regras **antes** de propor; depois confirme; depois
+  grave.
+- Escreva em português do Brasil, direto, com a terminologia exata do
+  sistema, não termos genéricos de RPG.
+- Quando o mestre pedir para anotar uma correção, escreva a regra de forma
+  geral ("NPCs", não "os 12 Rivais desta sessão").
 
 ## Escrevendo cada entidade
 
 - `conteudo` é Markdown com as seções do tipo como títulos de primeiro nível
-  (`# Aparência`, `# Personalidade`…), na ordem das diretrizes. Use `##` e
-  listas dentro delas à vontade. Sem `conteudo`, a entidade nasce com as
-  seções vazias.
+  (`# Aparência`, `# Personalidade`…), na ordem das diretrizes. Dentro delas,
+  `##` e listas à vontade. Seção fora das do tipo é mantida, mas gera aviso:
+  prefira `##` dentro de uma seção existente.
 - Comece com 1–3 frases de descrição geral antes da primeira seção.
 - Seção sem nada a dizer fica de fora; não escreva "N/A".
-- **Segredos** do mestre vão na seção `# Segredos`. Uma entidade que os
-  jogadores ainda não podem ver inteira leva `"visivel_para_jogadores": false`
-  em `dados`. Pergunte quando não estiver claro.
-- Campos estruturados (idade e ocupação do NPC, escala do local, dano da
-  arma, custo do poder…) vão em `dados` com os nomes de
-  `campos_das_entidades`, não no texto. Preencha os que o pedido dá.
+- **NPC**: seções Aparência, Família, Maior Desejo, Maior Prazer,
+  Peculiaridade, Personalidade e Segredos, e os campos `apelido`, `idade`,
+  `estado_atual`, `ocupacao` e `status_social` (nomes exatos em
+  `campos_das_entidades`). Onde ele está vai em `localizacao`.
+- **Visibilidade**: tudo o que você cria nasce **oculto para os jogadores**:
+  mande `"visivel_para_jogadores": false` em `dados` de cada entidade (o
+  padrão do app é visível) e deixe a ficha oculta (já é o padrão). Só crie
+  visível se o mestre pedir, e diga isso na prévia.
+- Campos estruturados (idade, escala, dano da arma, custo do poder…) vão em
+  `dados` com os nomes de `campos_das_entidades`, não no texto.
 - Em `dados`, campo que aponta para outra entidade (`pasta`, `localizacao`…)
   leva `"@ref"` de um item do lote ou o **id numérico** de algo existente.
   O formato `{"tipo": ..., "id": ...}` é só para `conexoes[].de` e `.para`.
 - Nomes próprios coerentes com o tom da campanha: leia 2–3 entidades
   existentes (`ler_entidade`) antes de inventar um estilo.
+- Mantenha um documento de lore do mestre (ex.: "LORE IMPORTANTE") com os
+  segredos e a lore relevantes; atualize-o quando criar algo que mexa neles.
+
+## Organização (pastas)
+
+Use as pastas que a campanha já tem: `ler_arvore_do_mundo` traz o nome e o
+id de cada pasta, e o id vai em `dados.pasta`. Não crie uma pasta com o nome
+de outra que já existe. Se a campanha ainda não tem organização, proponha
+esta estrutura de referência:
+
+| O quê | Pasta |
+|---|---|
+| Criaturas e inimigos | `INIMIGOS` (nunca na pasta de raças) |
+| Itens (colares, utensílios…) | `ITENS` |
+| Armas e armaduras | subpasta pelo rank do item: `1 - BRONZE`, `2 - PRATA`, `3 - OURO`, `4 - PLATINA`, `5 - DIAMANTE`, `6 - IMORTAL`, `7 - CHOSEN` |
+| NPCs | `NPC'S`, com subpastas por nível (`NÍVEL 1`, `NÍVEL 2`…). NPC sem ficha de combate fica em `SEM NÍVEL` e muda para a pasta do nível quando ganhar ficha. |
+| Missões | `MISSÕES`, dentro da pasta da região onde acontecem |
+| Loot | `LOOT`, com no máximo 3 documentos: (1) índice e recompensas por criatura, (2) tabelas por rank, (3) referência de ranks e valores |
+
+Mover de pasta = `editar_mundo` com `dados.pasta`. Pasta que ficou vazia
+pode ser apagada pelo mestre no app (o conector não apaga pastas): avise.
 
 ## Locais e escala
 
 - `escala` vai de 10 (Universo) a 1 (Objeto/Ser): 7 Planeta, 6 Continente,
-  5 Região/Estado, 4 Localidade (cidade, vila), 3 Local/Lugar (taverna,
-  templo), 2 Ambiente/Sala. As diretrizes trazem a lista completa.
+  5 Região/Estado, 4 Localidade (cidade, vila), 3 Local/Lugar (castelo,
+  floresta), 2 Ambiente/Sala, 1 Objeto/Ser. As diretrizes trazem a lista.
 - Locais de escala 3, 2 e 1 não têm Bioma e Clima, Cultura e Religiões,
-  Economia, Governo, História nem População: isso mora no local maior que os
-  contém.
-- Crie do maior para o menor e ligue com a conexão **"Contém"** (maior →
-  menor). "Fica em" é o inverso; não precisa das duas. As duas são só entre
-  locais: onde um NPC está vai no campo `localizacao` dele (`"@ref"` de um
-  local do lote, ou o id numérico de um que já existe).
+  Economia, Governo, História nem População: isso mora no local maior.
+- **Pontos de interesse** pertencem à escala imediatamente inferior. Até a
+  escala 2 eles são locais próprios, criados do maior para o menor e ligados
+  pela conexão **"Contém"** (maior → menor). Uma sala (escala 2) tem objetos
+  e seres (escala 1) como pontos de interesse: eles **não** viram locais, e
+  sim seções `##` dentro do local, cada uma com uma breve descrição, a tabela
+  e o contexto:
+
+  ```markdown
+  ## Altar Rachado
+  Pedra negra com runas gastas.
+
+  | Perícia | DT | Descrição |
+  |---|---|---|
+  | Investigação | 18 | Há sangue seco sob a pedra solta. |
+  | Religião | 22 | As runas pedem um sacrifício na lua nova. |
+
+  **Contexto para o Mestre:** o altar é a pista principal do culto…
+  ```
+- No máximo **4 pontos de interesse** por local, a menos que seja realmente
+  necessário. Não invente pontos que o mestre não pediu.
+- Cite na descrição geral os pontos de interesse disponíveis.
+- Ao reduzir pontos, garanta que toda pista essencial continue descobrível, de
+  preferência em mais de um ponto, e diga onde cada uma pode ser achada.
+- Mudou os membros de um grupo (quem está em que sala, quem pertence a que
+  bando)? Atualize as referências cruzadas: a página do local não pode citar
+  quem saiu dele.
 
 ## Conexões
 
-- `conexoes[].tipo` deve preferir os nomes de `tipos_de_conexao`
-  ("Membro de", "Líder de", "Frequenta"…). Só use um nome novo quando nenhum
-  servir: ele é **criado** para todas as campanhas. Avise o mestre na prévia.
+- Consulte `tipos_de_conexao` antes. `conexoes[].tipo` usa um nome de lá;
+  um nome novo é **criado** para todas as campanhas: só quando nenhum servir,
+  e avise o mestre na prévia.
+- Hierarquia entre locais: "Contém" (maior → menor). Para ligar outra
+  entidade a um local, "LOCAL"; para coisas próximas, "Proximidade". Onde um
+  NPC ou uma criatura está vai também no campo `localizacao` dele.
 - Ligue o que importa para o jogo (quem lidera, onde fica, quem serve a quem),
   não tudo com tudo.
 
 ## Ameaças e fichas (NPC e criatura)
 
-Para inimigos e aliados de combate, use `ficha_ameaca` no item:
-`{"classe": "...", "papel": "...", "nivel": "..."}`. O servidor gera a ficha
-balanceada pelo Capítulo 9 do sistema; não invente números. Veja
-`references/AMEACAS.md` para escolher classe, papel e nível.
+Monte a ficha completa em `dados.ficha` (modelo `"tcc"`), calculada pelas
+tabelas do **Capítulo 9 – Mestre** do manual, seção "Criação de Ameaças"
+(`ler_manual("Capítulo 9")`). Leia a seção inteira antes da primeira ficha.
+Regras de cálculo, classe, Habilidades e DT: `references/AMEACAS.md`. Formato
+e opções exatas dos campos: `references/FORMATO_DA_FICHA.md`.
 
-Para uma ameaça **personalizada** (o dragão que voa e cospe fogo, a capitã
-com uma habilidade de comando), acrescente `ajustes` à `ficha_ameaca`:
-`substituir` campos, `adicionar` e `remover` habilidades, perícias,
-sentidos, movimentos e equipamentos. A base continua balanceada; só o que é
-único muda. Quando nenhuma classe serve, escreva a ficha inteira em
-`dados.ficha`. Formato, opções exatas e exemplos:
-`references/FORMATO_DA_FICHA.md`. Os selects do editor só aceitam as opções
-da lista ("2 Ações", "Visão no Escuro"): o servidor recusa o resto e diz o
-caminho do erro.
+`ficha_ameaca` (a ficha pronta que o servidor gera) só quando o mestre pedir
+uma ficha rápida padrão: ela não traz os ajustes que este guia exige.
 
-Para dúvidas de regra (perícias, DT, condições, habilidades), consulte o
-manual: `listar_capitulos_do_manual` e `ler_manual`. Cite o que leu em vez de
-supor.
+## Itens, armas, armaduras e loot
 
-A **biblioteca** de cada sistema (`listar_sistemas`, `buscar_na_biblioteca`,
-`ler_da_biblioteca`) é o catálogo do app: itens, armas, armaduras, poderes,
-habilidades (as magias de D&D são habilidades com tag "Círculo N"), regras
-curtas, modificações e grupos de armas. Use-a para responder "quanto de dano
-faz um arco curto?" ou "que magias de 1º círculo existem?" com o número do
-catálogo, não de memória.
+Rank, valor, pontuação e tabelas de loot: `references/ITENS_E_LOOT.md`.
+Confira o rank e o valor de cada item contra as regras **antes** de propor.
+Item que já existe na biblioteca do sistema: copie os números de
+`ler_da_biblioteca` em vez de inventar.
 
 ## Personagens (fichas de jogador)
 
@@ -154,14 +236,18 @@ confirmar, gravar. Exige a permissão "editar e apagar no Mundo".
 
 - Leia antes com `ler_entidade`: os campos, o texto (`conteudo`) com as
   seções e as conexões com o `id` de cada uma. Nunca adivinhe um id.
+- Formato: `{"alterar": [{"tipo": "npc", "id": 12, "dados": {...}, "secoes":
+  {...}}]}`. `dados` substitui os campos mandados; o resto fica.
 - Para mudar um trecho do texto, use `secoes` (`{"Segredos": "novo texto"}`,
-  `null` remove a seção). Reescrever `conteudo` inteiro arrisca apagar o que
-  o mestre escreveu; só faça se ele pedir. Dentro da seção, subtítulos são
-  `##`.
+  `null` remove a seção): atualiza só aquela seção pelo título e evita texto
+  duplicado. Reescrever `conteudo` inteiro arrisca apagar o que o mestre
+  escreveu; só faça se ele pedir. Dentro da seção, subtítulos são `##`.
 - Relações (`localizacao`, `lider_npc`, `pasta`...) recebem o id de algo da
   mesma campanha. Imagens não mudam por aqui.
-- Ficha de NPC/criatura que já existe: `ajustes_ficha` (mesmo formato dos
-  `ajustes` da ameaça) muda só o pedido; a prévia lista cada mudança.
+- Ficha de NPC/criatura que já existe: `ajustes_ficha` muda só o pedido
+  (`substituir` / `adicionar` / `remover`); a prévia lista cada mudança. Se a
+  ficha tiver algo fora do padrão do editor, os ajustes são recusados: mande
+  `dados.ficha` inteira, corrigida.
 - **Apague só o que o usuário pediu**, e diga na prévia o que vai junto
   (`vai_junto`: conexões, notas). Tudo vai para a lixeira por 30 dias:
   `ver_lixeira` e `restaurar_da_lixeira` desfazem, com os mesmos ids.
@@ -172,11 +258,25 @@ confirmar, gravar. Exige a permissão "editar e apagar no Mundo".
 
 Sem o conector, a IA não edita: descreva a mudança para o mestre fazer no app.
 
-## Pastas
+## Notas técnicas das ferramentas
 
-Agrupe o lote numa pasta quando ele tiver 4+ entidades de um mesmo tema
-("Guilda das Docas"), ou use a pasta que o mestre já tem para aquilo. Nome
-curto, sem data.
+- Mande `lote` e `mudancas` como **objeto** JSON. Texto JSON também é aceito,
+  mas um texto grande costuma chegar cortado.
+- O servidor aceita até 100 itens por lote, mas fichas completas deixam o
+  lote grande e ele pode chegar truncado. Com fichas, mande poucos NPCs por
+  chamada (ex.: 3). Se a resposta disser que o JSON veio truncado, reenvie o
+  lote **inteiro** ou divida-o; nada foi gravado.
+- Referências entre itens do mesmo lote: `"@ref"`, inclusive em conexões
+  (`{"de": "@floresta", "para": "@ilvaren", "tipo": "LOCAL"}`). Algo que já
+  existe: o id numérico em `dados`, `{"tipo": ..., "id": ...}` em conexões.
+- Leituras grandes (`ler_entidade` com ficha, `ler_manual` do Capítulo 9):
+  se o cliente permitir, salve o resultado em arquivo e filtre só o trecho
+  que precisa, em vez de trazer tudo para a conversa.
+- Se a conexão com o servidor cair no meio do trabalho, recarregue as
+  ferramentas do conector e tente de novo; como tudo é tudo ou nada, um lote
+  que falhou não gravou nada pela metade.
+- Limites: importar aceita 60 lotes por hora (a simulação conta); editar e
+  restaurar, 120.
 
 ## Exemplos
 

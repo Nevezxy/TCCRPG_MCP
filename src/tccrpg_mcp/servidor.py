@@ -22,6 +22,7 @@ Decisões (ver `docs/PLANO_IA_MUNDO.md`, Etapa 3, no backend):
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -45,11 +46,13 @@ Fluxo para criar:
 2. `ler_guia_de_criacao` e `ler_diretrizes` antes do primeiro lote: o guia
    ensina como criar bem (escala, ameaças, exemplos); as diretrizes dizem as
    seções e os campos de cada tipo. Siga os dois.
-3. `ler_arvore_do_mundo` / `buscar_no_mundo` para não duplicar o que existe e
-   para ligar o novo ao existente com {"tipo": ..., "id": ...}.
+3. `ler_arvore_do_mundo` / `buscar_no_mundo` para não duplicar o que existe,
+   achar a pasta certa (a árvore lista as pastas com id) e ligar o novo ao
+   existente com {"tipo": ..., "id": ...}.
 4. `importar_no_mundo` com simular=true (o padrão). Corrija os erros que vierem.
 5. Mostre ao usuário o que será criado e peça confirmação.
 6. Só então `importar_no_mundo` com simular=false.
+7. Releia ao menos um registro gravado e diga o que ficou em aberto.
 Nunca grave sem a confirmação do usuário.
 
 Fichas de personagem do próprio usuário: `listar_personagens`,
@@ -145,6 +148,31 @@ def _achatar(erros: Any, onde: str = "") -> list[tuple[str, str]]:
     return [(onde, str(erros))]
 
 
+def _objeto(valor: dict[str, Any] | str, exemplo: str) -> dict[str, Any]:
+    """O corpo das ferramentas que gravam, como objeto.
+
+    Alguns clientes mandam o objeto serializado num texto JSON (e lotes
+    grandes chegam cortados no meio). Aceitar o texto evita um vaivém de
+    erros de schema; e dizer que o JSON veio truncado, em vez de um "JSON
+    inválido" genérico, leva a IA a reenviar o lote inteiro ou dividi-lo,
+    que é o conserto certo."""
+    if isinstance(valor, str):
+        texto = valor.strip()
+        try:
+            valor = json.loads(texto)
+        except json.JSONDecodeError as exc:
+            # Cortado no meio de um texto, o erro aponta o começo dele, não o fim.
+            if exc.pos >= len(texto) - 1 or exc.msg.startswith("Unterminated string"):
+                raise ToolError(
+                    "O JSON chegou cortado no fim (truncado); nada foi gravado. Reenvie o objeto inteiro "
+                    "ou divida em chamadas menores (menos itens, ou fichas em outra chamada)."
+                ) from exc
+            raise ToolError(f"JSON inválido na linha {exc.lineno}, coluna {exc.colno}: {exc.msg}.") from exc
+    if not isinstance(valor, dict):
+        raise ToolError(f"Mande um objeto, como {exemplo}.")
+    return valor
+
+
 @mcp.tool(annotations=LEITURA)
 async def listar_campanhas() -> list[dict[str, Any]]:
     """Lista as campanhas que a chave alcança (id, nome, mestre, descrição).
@@ -164,15 +192,32 @@ async def listar_campanhas() -> list[dict[str, Any]]:
 
 @mcp.tool(annotations=LEITURA)
 async def ler_arvore_do_mundo(campanha: int) -> dict[str, Any]:
-    """Todas as entidades do Mundo da campanha: tipo, id, nome e id da pasta.
-    Leve (sem conteúdo): use para ter o panorama e evitar duplicatas; para o
-    texto de uma entidade, `ler_entidade`."""
+    """Todas as entidades do Mundo da campanha (tipo, id, nome, id da pasta e
+    se os jogadores a veem) e todas as pastas (id, nome, id da pasta-mãe).
+    Leve (sem conteúdo): use para ter o panorama, evitar duplicatas e achar
+    o id da pasta onde pôr algo novo (`dados.pasta`), em vez de criar uma
+    pasta com o mesmo nome. Para o texto de uma entidade, `ler_entidade`."""
     arvore = await _get(f"/campanha/{campanha}/arvore/")
     entidades = [
-        {"tipo": e["tipo"], "id": e["id"], "nome": e["nome"], "pasta": e.get("pasta")}
+        {
+            "tipo": e["tipo"], "id": e["id"], "nome": e["nome"], "pasta": e.get("pasta"),
+            "visivel_para_jogadores": e.get("visivel_para_jogadores"),
+        }
         for e in arvore.get("entidades", [])
     ]
-    return {"total": len(entidades), "entidades": entidades}
+    resultado: dict[str, Any] = {"total": len(entidades), "entidades": entidades}
+    try:
+        pastas = await _cliente().get(f"/campanha/{campanha}/pastas/")
+    except ErroDaApi:
+        # Backend anterior à leitura de pastas pela chave: a árvore continua
+        # servindo, só sem os nomes.
+        resultado["pastas"] = None
+        resultado["aviso"] = "A API não deixou ler as pastas; use o id de pasta de uma entidade que já está nela."
+    else:
+        resultado["pastas"] = [
+            {"id": p.get("id"), "nome": p.get("nome"), "pasta_pai": p.get("pasta_pai")} for p in pastas
+        ]
+    return resultado
 
 
 @mcp.tool(annotations=LEITURA)
@@ -199,7 +244,7 @@ async def ler_entidade(tipo: str, id: int) -> dict[str, Any]:
 
 @mcp.tool(annotations=LEITURA)
 async def tipos_de_conexao() -> list[dict[str, Any]]:
-    """Os tipos de conexão que já existem (ex.: "Membro de", "Contém"), com o
+    """Os tipos de conexão que já existem (ex.: "Membro", "Contém"), com o
     inverso de cada um. Prefira estes em `conexoes[].tipo`; um nome que não
     está aqui é criado como tipo novo na importação."""
     tipos = await _get("/campanha/tipos-conexao/")
@@ -304,22 +349,29 @@ async def ler_da_biblioteca(tipo: str, id: int) -> dict[str, Any]:
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
     )
 )
-async def importar_no_mundo(campanha: int, lote: dict[str, Any], simular: bool = True) -> dict[str, Any]:
+async def importar_no_mundo(
+    campanha: int, lote: dict[str, Any] | str, simular: bool = True
+) -> dict[str, Any]:
     """Cria pastas, entidades e conexões no Mundo da campanha de uma vez (até
     100 itens, tudo ou nada). Formato do lote: recurso `tccrpg://formato-do-lote`
     (chaves `pastas`, `entidades`, `conexoes`; refs temporárias com "@ref").
-    NPC e criatura de combate: `ficha_ameaca` (Capítulo 9) com `ajustes`
-    opcionais para personalizar, ou a ficha inteira em `dados.ficha`; formato
-    e opções exatas no recurso `tccrpg://formato-da-ficha`.
+    NPC e criatura de combate: a ficha inteira em `dados.ficha`, calculada
+    pelo Capítulo 9 (guia de criação, AMEACAS), ou `ficha_ameaca` com
+    `ajustes` para uma ficha rápida; formato e opções exatas no recurso
+    `tccrpg://formato-da-ficha`. Entidades nascem visíveis para os jogadores:
+    mande `"visivel_para_jogadores": false` em `dados` para ocultar. A pasta
+    vai em `dados.pasta` (id de `ler_arvore_do_mundo`, que lista as pastas).
 
     Com simular=true (padrão) só valida e devolve a prévia, sem gravar.
     Mostre a prévia ao usuário e só chame com simular=false depois que ele
     confirmar. Exige chave com escopo "mundo" e ser mestre/moderador.
 
     Se o lote tiver erros, eles voltam por item (ex.: "entidades[2].dados.nome"):
-    corrija e simule de novo."""
-    if not isinstance(lote, dict):
-        raise ToolError('O lote é um objeto com "pastas", "entidades" e "conexoes".')
+    corrija e simule de novo. Mande o lote como objeto. Lotes com fichas
+    completas ficam grandes e podem chegar cortados: prefira poucos NPCs por
+    chamada (ex.: 3) e, se a resposta disser que o JSON veio truncado,
+    reenvie o lote inteiro ou divida-o."""
+    lote = _objeto(lote, '{"pastas": [...], "entidades": [...], "conexoes": [...]}')
     corpo = {**lote, "simular": simular}
     try:
         resultado = await _cliente().post(f"/campanha/{campanha}/mundo/importar/", corpo)
@@ -380,7 +432,7 @@ Personagem (`importar_personagem`), ficha TCC. Até 100 linhas filhas; tudo ou n
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
     )
 )
-async def importar_personagem(ficha: dict[str, Any], simular: bool = True) -> dict[str, Any]:
+async def importar_personagem(ficha: dict[str, Any] | str, simular: bool = True) -> dict[str, Any]:
     """Cria um personagem do usuário (ficha TCC) com atributos, perícias, itens,
     armas, armaduras, técnicas, poderes e habilidades de uma vez, tudo ou nada.
     Formato: recurso `tccrpg://formato-do-personagem`.
@@ -388,8 +440,7 @@ async def importar_personagem(ficha: dict[str, Any], simular: bool = True) -> di
     Com simular=true (padrão) só valida, sem gravar. Mostre a prévia ao
     usuário e só chame com simular=false depois que ele confirmar. Conta no
     limite de personagens do plano. Exige chave com escopo "mundo"."""
-    if not isinstance(ficha, dict):
-        raise ToolError('A ficha é um objeto com "personagem" e, se quiser, "atributos", "pericias", "itens"...')
+    ficha = _objeto(ficha, '{"personagem": {...}, "atributos": {...}, "pericias": {...}}')
     corpo = {**ficha, "simular": simular}
     try:
         resultado = await _cliente().post("/personagem/importar/", corpo)
@@ -432,7 +483,7 @@ async def ler_personagem(id: int) -> dict[str, Any]:
         read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
     )
 )
-async def editar_personagem(id: int, mudancas: dict[str, Any], simular: bool = True) -> dict[str, Any]:
+async def editar_personagem(id: int, mudancas: dict[str, Any] | str, simular: bool = True) -> dict[str, Any]:
     """Edita uma ficha do usuário, tudo ou nada. Leia antes com
     `ler_personagem` para ter os ids. Só mande o que muda:
 
@@ -463,8 +514,7 @@ async def editar_personagem(id: int, mudancas: dict[str, Any], simular: bool = T
     campo a campo (antes → depois). Mostre isso ao usuário e só chame com
     simular=false depois que ele confirmar. Exige conexão com permissão de
     "edição das suas fichas"."""
-    if not isinstance(mudancas, dict):
-        raise ToolError('As mudanças são um objeto, como {"personagem": {"nivel": 4}}.')
+    mudancas = _objeto(mudancas, '{"personagem": {"nivel": 4}}')
     corpo = {**mudancas, "simular": simular}
     try:
         resultado = await _cliente().post(f"/personagem/{id}/ia/editar/", corpo)
@@ -486,7 +536,7 @@ async def editar_personagem(id: int, mudancas: dict[str, Any], simular: bool = T
         read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
     )
 )
-async def editar_mundo(campanha: int, mudancas: dict[str, Any], simular: bool = True) -> dict[str, Any]:
+async def editar_mundo(campanha: int, mudancas: dict[str, Any] | str, simular: bool = True) -> dict[str, Any]:
     """Muda, liga/desliga e apaga o que já existe no Mundo, tudo ou nada.
     Leia antes com `ler_entidade` (campos, seções do texto e conexões com id).
     Só mande o que muda:
@@ -496,7 +546,7 @@ async def editar_mundo(campanha: int, mudancas: dict[str, Any], simular: bool = 
                   "secoes": {"Segredos": "Novo texto da seção.", "Ganchos": null}}],
      "conexoes": {"adicionar": [{"de": {"tipo": "npc", "id": 12},
                                  "para": {"tipo": "organizacao", "id": 3},
-                                 "tipo": "Membro de"}],
+                                 "tipo": "Membro"}],
                   "remover": [45]},
      "apagar": [{"tipo": "local", "id": 9}]}
 
@@ -507,7 +557,9 @@ async def editar_mundo(campanha: int, mudancas: dict[str, Any], simular: bool = 
       `dados.conteudo` inteiro.
     - `ajustes_ficha` (npc/criatura): muda a ficha de combate sem reescrevê-la,
       com `substituir` / `adicionar` / `remover` (recurso
-      `tccrpg://formato-da-ficha`); a prévia lista cada mudança.
+      `tccrpg://formato-da-ficha`); a prévia lista cada mudança. Ficha com
+      algo fora do padrão recusa ajustes: mande `dados.ficha` inteira.
+    - `dados.pasta` move a entidade de pasta (id de `ler_arvore_do_mundo`).
     - `apagar` e `conexoes.remover` mandam para a lixeira da campanha, com
       tudo o que vai junto (conexões, notas): a prévia diz o quê.
 
@@ -515,8 +567,7 @@ async def editar_mundo(campanha: int, mudancas: dict[str, Any], simular: bool = 
     de cada campo e o que seria apagado. Mostre isso ao usuário e só chame com
     simular=false depois que ele confirmar. Exige conexão com permissão de
     "editar e apagar no Mundo"."""
-    if not isinstance(mudancas, dict):
-        raise ToolError('As mudanças são um objeto, como {"alterar": [...], "apagar": [...]}.')
+    mudancas = _objeto(mudancas, '{"alterar": [...], "apagar": [...]}')
     corpo = {**mudancas, "simular": simular}
     try:
         resultado = await _cliente().post(f"/campanha/{campanha}/mundo/editar/", corpo)
