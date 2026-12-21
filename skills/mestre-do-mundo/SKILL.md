@@ -15,8 +15,10 @@ pelas ferramentas do conector **TCC RPG**:
   `listar_sistemas`, `buscar_na_biblioteca`, `ler_da_biblioteca`;
 - gravar: `importar_no_mundo` (criar), `editar_mundo` (mudar, ligar, apagar),
   `ver_lixeira` / `restaurar_da_lixeira`;
-- fichas de jogador: `importar_personagem`, `listar_personagens`,
-  `ler_personagem`, `editar_personagem`.
+- fichas de jogador: `ler_regras_de_criacao`, `ver_escolhas_da_criacao`,
+  `criar_personagem_guiado`, `ver_proximo_nivel`, `subir_nivel`,
+  `desfazer_nivel`, `ativar_modo_automatico`, `importar_personagem`,
+  `listar_personagens`, `ler_personagem`, `editar_personagem`.
 
 **Sem o conector** a skill também funciona: veja "Sem o conector" no fim.
 
@@ -191,6 +193,34 @@ Item que já existe na biblioteca do sistema: copie os números de
 `ler_da_biblioteca` em vez de inventar.
 
 ## Personagens (fichas de jogador)
+
+### Pelas regras, do nível 1 ao 20 (TCC ou D&D 2024)
+
+O jeito preferido: o mesmo assistente do app, que monta as escolhas e
+confere tudo pelo livro. A ficha nasce no modo automático e sobe de nível
+pelas regras.
+
+1. **Conceito**: `ler_regras_de_criacao("tcc" | "dnd")`. Converse com o
+   usuário: classe, truque e origem (TCC) ou classe, espécie e antecedente
+   (D&D), e os atributos (TCC: todos em 1, 4 pontos, máximo 3, um pode ir a
+   0; D&D: conjunto padrão, compra de 27 pontos ou `rolar_atributos_dnd`).
+2. **Escolhas do nível 1**: `ver_escolhas_da_criacao`. Mostre as opções de
+   cada escolha (perícias, resistências, Poder Geral, magias, talento,
+   equipamento...) e deixe o usuário decidir; sugira, explicando o porquê.
+3. `criar_personagem_guiado` com simular=true; mostre a ficha; grave com
+   simular=false depois do "sim".
+
+**Subir de nível**: `ver_proximo_nivel` → mostre os ganhos e as escolhas →
+o usuário escolhe → `subir_nivel` com simular=true (antes → depois) →
+grave depois do "sim", mandando a `revisao` da leitura. Errou?
+`desfazer_nivel` volta o último (com conflitos, só se o usuário aceitar
+perder as edições feitas à mão depois). Uma ficha feita à mão sobe pelas
+regras depois de `ativar_modo_automatico`; `ver_proximo_nivel` diz o que
+informar. Habilidade do TCC num slot: pode ficar "a definir" (só nome), ou
+ser montada por pontos com `ler_regras_de_habilidade_tcc` e
+`calcular_habilidade_tcc`, com o mestre.
+
+### À mão (`importar_personagem`)
 
 `importar_personagem` cria um personagem **do usuário** (ficha TCC), com
 atributos (Agi, For, Int, Pre, Vig), perícias pelo nome, itens, armas,

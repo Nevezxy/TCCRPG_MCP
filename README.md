@@ -28,6 +28,13 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `importar_no_mundo` | Cria pastas, entidades e conexões (até 100, tudo ou nada); NPC e criatura com a ficha inteira ou a ameaça pronta do sistema com ajustes. Aceita o lote como objeto ou texto JSON, e avisa quando ele chega truncado | só com `simular=false` |
 | `importar_personagem` | Cria um personagem seu (ficha TCC) com atributos, perícias, itens, armas, técnicas, poderes e habilidades; o que já está na biblioteca entra copiado com `{"da_biblioteca": id}` | só com `simular=false` |
 | `listar_personagens` / `ler_personagem` | Suas fichas, inteiras, com o id de cada linha | não |
+| `ler_regras_de_criacao` / `ver_escolhas_da_criacao` | Para criar pelas regras (TCC ou D&D 2024): classes, origens/espécies, antecedentes, atributos e as escolhas do nível 1 de um conceito | não |
+| `rolar_atributos_dnd` | Rola os atributos de D&D no servidor, com o token que a criação exige | não |
+| `criar_personagem_guiado` | Cria a ficha no nível 1 pelo assistente do app (modo automático), pronta para subir de nível | só com `simular=false`; exige o escopo "mundo" |
+| `ver_proximo_nivel` | O que o próximo nível dá e pede (trilha, poderes, Habilidade, atributo, magias, subclasse, talento...) | não |
+| `subir_nivel` / `desfazer_nivel` | Sobe um nível com as escolhas, ou desfaz o último, com o antes → depois | só com `simular=false`; exige o escopo "fichas" |
+| `ativar_modo_automatico` | Liga as regras numa ficha feita à mão, para ela subir de nível | só com `simular=false`; exige o escopo "fichas" |
+| `ler_regras_de_habilidade_tcc` / `calcular_habilidade_tcc` | O criador de Habilidades por pontos do TCC e a conta de uma Habilidade na ficha | não |
 | `editar_personagem` | Muda campos, atributos, perícias, status e adiciona/altera/remove itens, armas, técnicas... e os aprimoramentos das habilidades de uma ficha sua (tudo ou nada) | só com `simular=false`; exige o escopo "fichas" |
 | `editar_mundo` | Muda campos e seções do texto, ajusta fichas de NPC/criatura, liga/desliga conexões e apaga entidades do Mundo; renomeia, move, recolore e apaga pastas, várias de uma vez com `ids` (tudo ou nada; apagar vai para a lixeira) | só com `simular=false`; exige o escopo "edicao" |
 | `ver_lixeira` / `restaurar_da_lixeira` | O que foi apagado nos últimos 30 dias (Mundo, pastas e catálogo da Loja), e trazer de volta com os mesmos ids | restaurar, sim; exige o escopo "edicao" |
@@ -37,7 +44,8 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `editar_loja` | Cria, muda e apaga (para a lixeira) prateleiras e produtos: preço, estoque, à venda, ícone, cor, ligação com um equipamento do Mundo ou da biblioteca. Saldos e histórico de compras nunca mudam | só com `simular=false`; exige o escopo "mesa" |
 
 Cada poder é uma opção que **você** marca ao conectar (ou ao criar a chave):
-"edição das suas fichas" libera `editar_personagem`; "editar e apagar no
+"edição das suas fichas" libera `editar_personagem`, `subir_nivel`,
+`desfazer_nivel` e `ativar_modo_automatico`; "editar e apagar no
 Mundo" libera `editar_mundo` (pastas inclusive) e a restauração; "editar o
 Escudo do Mestre e a Loja" libera `editar_escudo_do_mestre` e `editar_loja`.
 Os degraus somam: cada um inclui os anteriores. Sem marcar, a chave recusa.

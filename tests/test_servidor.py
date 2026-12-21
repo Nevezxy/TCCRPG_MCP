@@ -213,9 +213,13 @@ def test_ferramentas_que_mudam_algo():
     assert gravam == {
         "importar_no_mundo", "importar_personagem", "editar_personagem", "editar_mundo", "restaurar_da_lixeira",
         "editar_escudo_do_mestre", "editar_loja",
+        "criar_personagem_guiado", "subir_nivel", "desfazer_nivel", "ativar_modo_automatico",
     }
     destrutivas = {n for n in gravam if ferramentas[n].annotations.destructive_hint}
-    assert destrutivas == {"editar_personagem", "editar_mundo", "editar_escudo_do_mestre", "editar_loja"}
+    assert destrutivas == {
+        "editar_personagem", "editar_mundo", "editar_escudo_do_mestre", "editar_loja",
+        "subir_nivel", "desfazer_nivel", "ativar_modo_automatico",
+    }
     assert not any(p in n for n in ferramentas for p in ("excluir", "apagar", "deletar"))
     for nome in gravam - {"restaurar_da_lixeira"}:
         assert ferramentas[nome].input_schema["properties"]["simular"]["default"] is True
@@ -513,3 +517,76 @@ def test_editar_loja_recusa_saldo_por_campo(api):
         chamar("editar_loja", campanha=7, mudancas={"saldo": {"3": 100}})
     assert "A edição da Loja tem erros; nada foi gravado" in str(erro.value)
     assert "saldo: O conector só muda o catálogo" in str(erro.value)
+
+
+# ----------------------------------------------- criação guiada e nível
+
+
+def test_regras_de_criacao_normaliza_o_sistema(api):
+    rota = api.get("/personagem/ia/criacao/dnd/").respond(200, json={"sistema": "dnd", "classes": []})
+    assert chamar("ler_regras_de_criacao", sistema="D&D")["sistema"] == "dnd"
+    assert "completo" not in rota.calls.last.request.url.params
+    chamar("ler_regras_de_criacao", sistema="dnd", completo=True)
+    assert rota.calls.last.request.url.params["completo"] == "1"
+
+
+def test_sistema_desconhecido_nem_chama_a_api(api):
+    with pytest.raises(ToolError) as erro:
+        chamar("ler_regras_de_criacao", sistema="gurps")
+    assert '"tcc"' in str(erro.value) and '"dnd"' in str(erro.value)
+
+
+def test_escolhas_da_criacao_com_erro_de_regra(api):
+    api.post("/personagem/ia/criacao/tcc/escolhas/").respond(400, json={"erros": {"regra": ["Distribua exatamente 4 pontos."]}})
+    with pytest.raises(ToolError) as erro:
+        chamar("ver_escolhas_da_criacao", sistema="tcc", conceito={"classe": "Tank", "atributos": {}})
+    assert "regra: Distribua exatamente 4 pontos." in str(erro.value)
+
+
+def test_criar_personagem_guiado_simula_por_padrao(api):
+    rota = api.post("/personagem/ia/criacao/tcc/criar/").respond(200, json={"simulado": True, "ficha": {}})
+    resultado = chamar("criar_personagem_guiado", sistema="tcc", ficha={"nome": "Ana", "classe": "Tank"})
+    assert json.loads(rota.calls.last.request.content) == {"nome": "Ana", "classe": "Tank", "simular": True}
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_ver_proximo_nivel_passa_a_classe(api):
+    rota = api.get("/personagem/5/ia/nivel/").respond(200, json={"modo_automatico": "dnd", "escolhas": []})
+    chamar("ver_proximo_nivel", personagem=5, classe=" Mago ")
+    assert rota.calls.last.request.url.params["classe"] == "Mago"
+
+
+def test_subir_nivel_simula_e_grava(api):
+    rota = api.post("/personagem/5/ia/nivel/subir/").respond(200, json={"simulado": True, "mudancas": {}})
+    nivel = {"escolhas": {"trilha": ["nova:Duelista"]}, "revisao": "abc"}
+    assert "proximo_passo" in chamar("subir_nivel", personagem=5, nivel=nivel)
+    assert json.loads(rota.calls.last.request.content) == {**nivel, "simular": True}
+    chamar("subir_nivel", personagem=5, nivel=nivel, simular=False)
+    assert json.loads(rota.calls.last.request.content)["simular"] is False
+
+
+def test_subir_nivel_sem_permissao(api):
+    api.post("/personagem/5/ia/nivel/subir/").respond(401, json={
+        "detail": 'Esta chave não edita fichas. Reconecte escolhendo "edição das suas fichas".'})
+    with pytest.raises(ToolError) as erro:
+        chamar("subir_nivel", personagem=5, nivel={"escolhas": {}})
+    assert "edição das suas fichas" in str(erro.value)
+
+
+def test_desfazer_nivel_manda_a_confirmacao(api):
+    rota = api.post("/personagem/5/ia/nivel/desfazer/").respond(200, json={"simulado": True, "conflitos": []})
+    chamar("desfazer_nivel", personagem=5)
+    assert json.loads(rota.calls.last.request.content) == {"confirmar_conflitos": False, "simular": True}
+    chamar("desfazer_nivel", personagem=5, simular=False, confirmar_conflitos=True)
+    assert json.loads(rota.calls.last.request.content) == {"confirmar_conflitos": True, "simular": False}
+
+
+def test_ativar_e_habilidade_tcc(api):
+    ativar = api.post("/personagem/5/ia/ativar/").respond(200, json={"simulado": True})
+    chamar("ativar_modo_automatico", personagem=5, dados={"classe": "Tank", "nivel": 3})
+    assert json.loads(ativar.calls.last.request.content)["simular"] is True
+    conta = api.post("/personagem/5/ia/habilidades-tcc/calcular/").respond(200, json={"pe": 2, "erros": []})
+    assert chamar("calcular_habilidade_tcc", personagem=5, construcao={"nivel": 1}, nivel_maximo=2)["pe"] == 2
+    assert json.loads(conta.calls.last.request.content) == {"construcao": {"nivel": 1}, "nivel_maximo": 2}
+    api.post("/personagem/ia/criacao/dnd/rolar-atributos/").respond(200, json={"valores": [15], "token": "t"})
+    assert chamar("rolar_atributos_dnd")["token"] == "t"
