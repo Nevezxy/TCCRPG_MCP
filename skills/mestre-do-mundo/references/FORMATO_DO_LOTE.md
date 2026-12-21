@@ -27,7 +27,7 @@ Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
 - `ref` é um apelido temporário; "@ref" aponta para um item do mesmo lote.
   Para algo que já existe: em `conexoes`, {"tipo": "npc", "id": 12}; em
   `dados` (pasta, localizacao...), o id numérico. Ids pela busca/árvore
-  (`ler_arvore_do_mundo` traz também as pastas, com nome e id).
+  (`ler_arvore_do_mundo` e `listar_pastas` trazem as pastas, com nome e id).
 - `tipo`: npc, local, organizacao, criatura, raca, divindade, sessao, missao,
   evento, documento, itemcampanha, armacampanha, armaduracampanha,
   tecnicacampanha, podercampanha, habilidadecampanha. (Imagem, mapa e canva
@@ -44,6 +44,14 @@ Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
   papel ou nível forem inválidos, o erro lista as opções. Com `"ajustes"`
   (substituir/adicionar/remover) a ameaça vira personalizada; ou escreva a
   ficha inteira em `dados.ficha` (não os dois). Ver `FORMATO_DA_FICHA.md`.
+- Pastas: na lista `pastas` (como no exemplo: `pasta_pai` é a mãe) ou em
+  `entidades` com `"tipo": "pasta"` e os campos em `dados`, como as outras:
+  `{"ref": "covis", "tipo": "pasta", "dados": {"nome": "Covis", "pasta": "@p-guilda",
+  "icone": "skull", "cor": "#7f1d1d", "ordem": 2, "visivel_para_jogadores": false}}`.
+  `icone` é um emoji ("🐉") ou um nome da biblioteca de ícones do app (sword,
+  shield, crown, castle, map-pin, skull...): nome fora dela é erro, com os
+  parecidos. `cor` é hex #rrggbb. Campos em `campos_das_entidades.pasta`.
+  Antes de criar uma pasta, procure em `listar_pastas` se ela já existe.
 - `visivel_para_jogadores` nasce `true` se não for mandado: mande `false`
   para o que os jogadores ainda não podem ver.
 - `conexoes[].tipo`: prefira um nome de `tipos_de_conexao`. Um nome novo cria

@@ -6,13 +6,15 @@ Decisões (ver `docs/PLANO_IA_MUNDO.md`, Etapa 3, no backend):
 
 - **Cada poder é um degrau que a pessoa marca ao conectar.** Ler e criar
   (escopo "mundo"); editar as próprias fichas (`editar_personagem`, escopo
-  "fichas"); editar e apagar no Mundo (`editar_mundo`, escopo "edicao"). Sem
-  o degrau, a chave recusa a rota no backend, não aqui.
+  "fichas"); editar e apagar no Mundo, pastas inclusive (`editar_mundo`,
+  escopo "edicao"); editar o Escudo do Mestre e o catálogo da Loja
+  (`editar_escudo_do_mestre`, `editar_loja`, escopo "mesa"). Sem o degrau,
+  a chave recusa a rota no backend, não aqui.
 - **Apagar no Mundo nunca é definitivo.** `editar_mundo` manda o que apaga
   para a lixeira da campanha (30 dias), e `restaurar_da_lixeira` traz de
   volta com os mesmos ids. As ferramentas que mudam ou removem algo são as
   únicas marcadas como destrutivas.
-- **`importar_no_mundo` simula por padrão.** O fluxo que as instruções pedem
+- **Toda escrita simula por padrão.** O fluxo que as instruções pedem
   é: simular → mostrar a prévia → gravar só depois do "sim" do usuário.
 - **As regras moram no backend.** Diretrizes, tipos e campos vêm da API
   (`ler_diretrizes`), e a validação é a mesma da tela. Este servidor não
@@ -55,6 +57,25 @@ Fluxo para criar:
 7. Releia ao menos um registro gravado e diga o que ficou em aberto.
 Nunca grave sem a confirmação do usuário.
 
+Fichas pelas regras (TCC ou D&D 2024), do nível 1 ao 20: prefira o modo
+automático, o mesmo assistente do app, a `importar_personagem` (que monta a
+ficha à mão e não sobe nível).
+- Criar: `ler_regras_de_criacao` (classes, origens/espécies, antecedentes,
+  atributos) → converse com o usuário sobre o conceito →
+  `ver_escolhas_da_criacao` → `criar_personagem_guiado` com simular=true,
+  mostrar, confirmar, gravar. No D&D, atributos por rolagem saem de
+  `rolar_atributos_dnd`.
+- Subir de nível: `ver_proximo_nivel` (o que ganha e o que precisa
+  escolher) → explique as opções e deixe o usuário escolher →
+  `subir_nivel` com simular=true → mostrar o antes → depois → gravar.
+  `desfazer_nivel` volta o último. Ficha feita à mão: `ver_proximo_nivel`
+  diz como ligar o modo automático (`ativar_modo_automatico`).
+- Habilidades do TCC por pontos: `ler_regras_de_habilidade_tcc` e
+  `calcular_habilidade_tcc` antes de pôr uma no nível.
+Nunca escolha pelo usuário o que é decisão dele (classe, poderes, magias,
+trilha): sugira e pergunte. Subir, desfazer e ativar exigem a permissão
+"edição das suas fichas".
+
 Fichas de personagem do próprio usuário: `listar_personagens`,
 `ler_personagem` e `editar_personagem` (simular, mostrar o antes → depois,
 confirmar, gravar). Editar exige que a conexão tenha a permissão "edição das
@@ -66,6 +87,18 @@ simular=true, mostrar o antes → depois e o que será apagado, confirmar,
 gravar. Apagar vai para a lixeira da campanha: `ver_lixeira` e
 `restaurar_da_lixeira` desfazem. Exige a permissão "editar e apagar no
 Mundo". Nunca apague sem o usuário ter pedido.
+
+Pastas do Mundo: `listar_pastas` (id, nome, mãe, ícone, cor, ordem, se os
+jogadores veem). Criar: `importar_no_mundo` (tipo "pasta"). Renomear, mover,
+mudar ícone/cor (várias de uma vez com `ids`) ou apagar: `editar_mundo` com
+tipo "pasta". Apagar uma pasta apaga as subpastas e manda o que estava nela
+para a raiz; a prévia diz quantas.
+
+Escudo do Mestre (fichas dos jogadores ao vivo e o combate) e Loja (o
+catálogo): `ler_escudo_do_mestre` / `editar_escudo_do_mestre` e `ler_loja` /
+`editar_loja`, no mesmo esquema simular → mostrar → confirmar → gravar.
+Exigem ser mestre/moderador e a permissão "editar o Escudo do Mestre e a
+Loja". Saldo dos jogadores e histórico de compras nunca mudam por aqui.
 
 Regras e bibliotecas do sistema (para tirar dúvidas e montar fichas): o
 manual (`listar_capitulos_do_manual` / `ler_manual`) explica as regras; a
@@ -173,6 +206,41 @@ def _objeto(valor: dict[str, Any] | str, exemplo: str) -> dict[str, Any]:
     return valor
 
 
+async def _gravar(caminho: str, corpo: dict[str, Any], simular: bool, o_que: str, proximo_passo: str) -> Any:
+    """POST das ferramentas que gravam. Erro de validação (400 com `erros`)
+    volta achatado, campo a campo, com "nada foi gravado": a IA corrige e
+    simula de novo. Na simulação, a resposta ganha o `proximo_passo`, que
+    lembra de mostrar a prévia antes de gravar."""
+    try:
+        resultado = await _cliente().post(caminho, {**corpo, "simular": simular})
+    except ErroDaApi as exc:
+        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
+            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
+            raise ToolError(f"{o_que} tem erros; nada foi gravado. Corrija e simule de novo:\n" + "\n".join(linhas)) from exc
+        raise ToolError(str(exc)) from exc
+    if simular and isinstance(resultado, dict):
+        resultado["proximo_passo"] = proximo_passo
+    return resultado
+
+
+PROXIMO_PASSO = (
+    "Nada foi gravado. Mostre esta prévia ao usuário e, se ele confirmar, "
+    "chame de novo com simular=false."
+)
+PROXIMO_PASSO_MUDANCAS = (
+    "Nada foi gravado. Mostre estas mudanças (e o que seria apagado) ao usuário e, "
+    "se ele confirmar, chame de novo com simular=false."
+)
+
+
+def _pasta(p: dict[str, Any]) -> dict[str, Any]:
+    """Os campos de uma pasta que interessam à IA (sem datas nem campanha)."""
+    return {
+        k: p.get(k)
+        for k in ("id", "nome", "pasta_pai", "icone", "cor", "ordem", "visivel_para_jogadores")
+    }
+
+
 @mcp.tool(annotations=LEITURA)
 async def listar_campanhas() -> list[dict[str, Any]]:
     """Lista as campanhas que a chave alcança (id, nome, mestre, descrição).
@@ -193,7 +261,8 @@ async def listar_campanhas() -> list[dict[str, Any]]:
 @mcp.tool(annotations=LEITURA)
 async def ler_arvore_do_mundo(campanha: int) -> dict[str, Any]:
     """Todas as entidades do Mundo da campanha (tipo, id, nome, id da pasta e
-    se os jogadores a veem) e todas as pastas (id, nome, id da pasta-mãe).
+    se os jogadores a veem) e todas as pastas (id, nome, `pasta_pai` = id da
+    mãe ou null na raiz, ícone, cor, ordem e se os jogadores a veem).
     Leve (sem conteúdo): use para ter o panorama, evitar duplicatas e achar
     o id da pasta onde pôr algo novo (`dados.pasta`), em vez de criar uma
     pasta com o mesmo nome. Para o texto de uma entidade, `ler_entidade`."""
@@ -214,10 +283,33 @@ async def ler_arvore_do_mundo(campanha: int) -> dict[str, Any]:
         resultado["pastas"] = None
         resultado["aviso"] = "A API não deixou ler as pastas; use o id de pasta de uma entidade que já está nela."
     else:
-        resultado["pastas"] = [
-            {"id": p.get("id"), "nome": p.get("nome"), "pasta_pai": p.get("pasta_pai")} for p in pastas
-        ]
+        resultado["pastas"] = [_pasta(p) for p in pastas]
     return resultado
+
+
+@mcp.tool(annotations=LEITURA)
+async def listar_pastas(campanha: int) -> dict[str, Any]:
+    """As pastas do Mundo da campanha, em lista plana: id, nome, `pasta_pai`
+    (id da mãe; null na raiz), ícone (emoji ou nome da biblioteca de ícones),
+    cor (#rrggbb), ordem, se os jogadores a veem e quantas subpastas e
+    entidades há direto dentro de cada uma. Use antes de criar uma pasta (para
+    não duplicar) e para ter os ids de `editar_mundo` com tipo "pasta"."""
+    pastas = await _get(f"/campanha/{campanha}/pastas/")
+    arvore = await _get(f"/campanha/{campanha}/arvore/")
+    por_pasta: dict[Any, int] = {}
+    for e in arvore.get("entidades", []):
+        por_pasta[e.get("pasta")] = por_pasta.get(e.get("pasta"), 0) + 1
+    filhas: dict[Any, int] = {}
+    for p in pastas:
+        filhas[p.get("pasta_pai")] = filhas.get(p.get("pasta_pai"), 0) + 1
+    return {
+        "total": len(pastas),
+        "pastas": [
+            {**_pasta(p), "subpastas": filhas.get(p.get("id"), 0), "entidades": por_pasta.get(p.get("id"), 0)}
+            for p in pastas
+        ],
+        "entidades_na_raiz": por_pasta.get(None, 0),
+    }
 
 
 @mcp.tool(annotations=LEITURA)
@@ -235,11 +327,35 @@ async def buscar_no_mundo(campanha: int, termo: str) -> list[dict[str, Any]]:
 async def ler_entidade(tipo: str, id: int) -> dict[str, Any]:
     """Todos os campos de uma entidade do Mundo (inclusive `conteudo` e a
     ficha). `tipo` é o da árvore/busca: npc, local, organizacao, criatura...
-    Imagem, mapa e canva não são lidos por aqui."""
+    Com tipo "pasta", a pasta (nome, mãe, ícone, cor, ordem, visibilidade) e
+    o que está direto dentro dela: `subpastas` e `entidades`. Imagem, mapa e
+    canva não são lidos por aqui."""
+    if tipo == "pasta":
+        return await _ler_pasta(id)
     caminho = CAMINHO_DO_TIPO.get(tipo)
     if caminho is None:
-        raise ToolError(f'Tipo "{tipo}" não é lido por aqui. Use um de: {", ".join(CAMINHO_DO_TIPO)}.')
+        validos = ", ".join([*CAMINHO_DO_TIPO, "pasta"])
+        raise ToolError(f'Tipo "{tipo}" não é lido por aqui. Use um de: {validos}.')
     return await _get(f"/campanha/{caminho}/{id}/")
+
+
+async def _ler_pasta(id: int) -> dict[str, Any]:
+    pasta = await _get(f"/campanha/pastas/{id}/")
+    resultado = {**_pasta(pasta), "campanha": pasta.get("campanha")}
+    campanha = pasta.get("campanha")
+    try:
+        pastas = await _cliente().get(f"/campanha/{campanha}/pastas/")
+        arvore = await _cliente().get(f"/campanha/{campanha}/arvore/")
+    except ErroDaApi:
+        # O conteúdo é um extra: sem ele a pasta em si continua respondida.
+        resultado["aviso"] = "Não deu para listar o conteúdo; veja `ler_arvore_do_mundo`."
+        return resultado
+    resultado["subpastas"] = [{"id": p.get("id"), "nome": p.get("nome")} for p in pastas if p.get("pasta_pai") == id]
+    resultado["entidades"] = [
+        {"tipo": e.get("tipo"), "id": e.get("id"), "nome": e.get("nome")}
+        for e in arvore.get("entidades", []) if e.get("pasta") == id
+    ]
+    return resultado
 
 
 @mcp.tool(annotations=LEITURA)
@@ -360,7 +476,14 @@ async def importar_no_mundo(
     `ajustes` para uma ficha rápida; formato e opções exatas no recurso
     `tccrpg://formato-da-ficha`. Entidades nascem visíveis para os jogadores:
     mande `"visivel_para_jogadores": false` em `dados` para ocultar. A pasta
-    vai em `dados.pasta` (id de `ler_arvore_do_mundo`, que lista as pastas).
+    vai em `dados.pasta` (id de `listar_pastas` ou "@ref" de uma do lote).
+
+    Pastas e subpastas: na lista `pastas` ou como entidade de tipo "pasta":
+    {"ref": "covis", "tipo": "pasta", "dados": {"nome": "Covis",
+     "pasta": "@guilda", "icone": "skull", "cor": "#7f1d1d", "ordem": 2,
+     "visivel_para_jogadores": false}}
+    `icone`: emoji ou nome da biblioteca de ícones do app (sword, shield,
+    crown, castle...); nome fora dela é erro, com os parecidos. `cor`: #rrggbb.
 
     Com simular=true (padrão) só valida e devolve a prévia, sem gravar.
     Mostre a prévia ao usuário e só chame com simular=false depois que ele
@@ -372,20 +495,7 @@ async def importar_no_mundo(
     chamada (ex.: 3) e, se a resposta disser que o JSON veio truncado,
     reenvie o lote inteiro ou divida-o."""
     lote = _objeto(lote, '{"pastas": [...], "entidades": [...], "conexoes": [...]}')
-    corpo = {**lote, "simular": simular}
-    try:
-        resultado = await _cliente().post(f"/campanha/{campanha}/mundo/importar/", corpo)
-    except ErroDaApi as exc:
-        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
-            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
-            raise ToolError("O lote tem erros; nada foi gravado. Corrija e simule de novo:\n" + "\n".join(linhas)) from exc
-        raise ToolError(str(exc)) from exc
-    if simular:
-        resultado["proximo_passo"] = (
-            "Nada foi gravado. Mostre esta prévia ao usuário e, se ele confirmar, "
-            "chame de novo com simular=false."
-        )
-    return resultado
+    return await _gravar(f"/campanha/{campanha}/mundo/importar/", lote, simular, "O lote", PROXIMO_PASSO)
 
 
 FORMATO_DO_PERSONAGEM = """\
@@ -435,26 +545,15 @@ Personagem (`importar_personagem`), ficha TCC. Até 100 linhas filhas; tudo ou n
 async def importar_personagem(ficha: dict[str, Any] | str, simular: bool = True) -> dict[str, Any]:
     """Cria um personagem do usuário (ficha TCC) com atributos, perícias, itens,
     armas, armaduras, técnicas, poderes e habilidades de uma vez, tudo ou nada.
-    Formato: recurso `tccrpg://formato-do-personagem`.
+    Formato: recurso `tccrpg://formato-do-personagem`. A ficha nasce "à mão",
+    fora do modo automático: para uma ficha que siga as regras e suba de
+    nível, prefira `criar_personagem_guiado`.
 
     Com simular=true (padrão) só valida, sem gravar. Mostre a prévia ao
     usuário e só chame com simular=false depois que ele confirmar. Conta no
     limite de personagens do plano. Exige chave com escopo "mundo"."""
     ficha = _objeto(ficha, '{"personagem": {...}, "atributos": {...}, "pericias": {...}}')
-    corpo = {**ficha, "simular": simular}
-    try:
-        resultado = await _cliente().post("/personagem/importar/", corpo)
-    except ErroDaApi as exc:
-        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
-            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
-            raise ToolError("A ficha tem erros; nada foi gravado. Corrija e simule de novo:\n" + "\n".join(linhas)) from exc
-        raise ToolError(str(exc)) from exc
-    if simular:
-        resultado["proximo_passo"] = (
-            "Nada foi gravado. Mostre esta prévia ao usuário e, se ele confirmar, "
-            "chame de novo com simular=false."
-        )
-    return resultado
+    return await _gravar("/personagem/importar/", ficha, simular, "A ficha", PROXIMO_PASSO)
 
 
 @mcp.tool(annotations=LEITURA)
@@ -515,20 +614,10 @@ async def editar_personagem(id: int, mudancas: dict[str, Any] | str, simular: bo
     simular=false depois que ele confirmar. Exige conexão com permissão de
     "edição das suas fichas"."""
     mudancas = _objeto(mudancas, '{"personagem": {"nivel": 4}}')
-    corpo = {**mudancas, "simular": simular}
-    try:
-        resultado = await _cliente().post(f"/personagem/{id}/ia/editar/", corpo)
-    except ErroDaApi as exc:
-        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
-            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
-            raise ToolError("A edição tem erros; nada foi gravado. Corrija e simule de novo:\n" + "\n".join(linhas)) from exc
-        raise ToolError(str(exc)) from exc
-    if simular:
-        resultado["proximo_passo"] = (
-            "Nada foi gravado. Mostre estas mudanças ao usuário e, se ele confirmar, "
-            "chame de novo com simular=false."
-        )
-    return resultado
+    return await _gravar(
+        f"/personagem/{id}/ia/editar/", mudancas, simular, "A edição",
+        "Nada foi gravado. Mostre estas mudanças ao usuário e, se ele confirmar, chame de novo com simular=false.",
+    )
 
 
 @mcp.tool(
@@ -559,7 +648,16 @@ async def editar_mundo(campanha: int, mudancas: dict[str, Any] | str, simular: b
       com `substituir` / `adicionar` / `remover` (recurso
       `tccrpg://formato-da-ficha`); a prévia lista cada mudança. Ficha com
       algo fora do padrão recusa ajustes: mande `dados.ficha` inteira.
-    - `dados.pasta` move a entidade de pasta (id de `ler_arvore_do_mundo`).
+    - `dados.pasta` move a entidade de pasta (id de `listar_pastas`; null
+      põe na raiz).
+    - Pastas: tipo "pasta" em `alterar` e `apagar`. `dados`: nome, pasta (a
+      mãe; mover para dentro de si mesma ou de uma filha é recusado), icone
+      (emoji ou nome da biblioteca: sword, shield, crown...; "" tira), cor
+      (#rrggbb; "" tira), ordem, visivel_para_jogadores. O mesmo em várias de
+      uma vez: {"tipo": "pasta", "ids": [3, 4, 5], "dados": {"cor": "#7f1d1d"}}
+      (`ids` vale para qualquer tipo, só com `dados`). Apagar uma pasta apaga
+      as subpastas junto e manda as entidades dela para a raiz (não as apaga);
+      a prévia diz quantas, e `restaurar_da_lixeira` devolve tudo ao lugar.
     - `apagar` e `conexoes.remover` mandam para a lixeira da campanha, com
       tudo o que vai junto (conexões, notas): a prévia diz o quê.
 
@@ -568,25 +666,13 @@ async def editar_mundo(campanha: int, mudancas: dict[str, Any] | str, simular: b
     simular=false depois que ele confirmar. Exige conexão com permissão de
     "editar e apagar no Mundo"."""
     mudancas = _objeto(mudancas, '{"alterar": [...], "apagar": [...]}')
-    corpo = {**mudancas, "simular": simular}
-    try:
-        resultado = await _cliente().post(f"/campanha/{campanha}/mundo/editar/", corpo)
-    except ErroDaApi as exc:
-        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
-            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
-            raise ToolError("A edição tem erros; nada foi gravado. Corrija e simule de novo:\n" + "\n".join(linhas)) from exc
-        raise ToolError(str(exc)) from exc
-    if simular:
-        resultado["proximo_passo"] = (
-            "Nada foi gravado. Mostre estas mudanças (e o que seria apagado) ao usuário e, "
-            "se ele confirmar, chame de novo com simular=false."
-        )
-    return resultado
+    return await _gravar(f"/campanha/{campanha}/mundo/editar/", mudancas, simular, "A edição", PROXIMO_PASSO_MUDANCAS)
 
 
 @mcp.tool(annotations=LEITURA)
 async def ver_lixeira(campanha: int) -> dict[str, Any]:
-    """O que foi apagado no Mundo da campanha e ainda pode voltar: id do item
+    """O que foi apagado no Mundo da campanha (e na Loja: produtos e
+    prateleiras) e ainda pode voltar: id do item
     na lixeira, tipo, nome, o que foi junto, quando e por quem. Some de vez
     depois de `dias_na_lixeira`. Só o mestre vê."""
     return await _get(f"/campanha/{campanha}/lixeira/")
@@ -606,6 +692,336 @@ async def restaurar_da_lixeira(campanha: int, item: int) -> dict[str, Any]:
         return await _cliente().post(f"/campanha/{campanha}/lixeira/{item}/restaurar/", {})
     except ErroDaApi as exc:
         raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_escudo_do_mestre(campanha: int) -> dict[str, Any]:
+    """O Escudo do Mestre da campanha, como o mestre o vê: as fichas dos
+    jogadores ao vivo (status atual/máximo, atributos, defesas, bônus
+    ativos), na `ordem` dos cards, e o combate (rodada, quem age, se a mesa o
+    vê e cada participante com id, iniciativa e PV de combate). `editavel`
+    resume o que `editar_escudo_do_mestre` muda. Só mestre/moderador."""
+    return await _get(f"/campanha/{campanha}/escudo/ia/")
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def editar_escudo_do_mestre(
+    campanha: int, mudancas: dict[str, Any] | str, simular: bool = True
+) -> dict[str, Any]:
+    """Muda o Escudo do Mestre, tudo ou nada. Leia antes com
+    `ler_escudo_do_mestre` (ids dos personagens e dos participantes). Só
+    mande o que muda:
+
+    {"ordem": [14, 9, 21],
+     "combate": {"visivel_para_jogadores": true,
+                 "adicionar": [{"todos_personagens": true},
+                               {"tipo": "npc", "id": 12, "iniciativa": 15},
+                               {"tipo": "criatura", "id": 4, "quantidade": 3},
+                               {"tipo": "avulso", "nome": "Guarda", "pv": 10}],
+                 "alterar": [{"id": 88, "iniciativa": 20, "pv_atual": 7, "pv_visivel": false}],
+                 "remover": [90],
+                 "turno": "proximo"}}
+
+    - `ordem`: ids dos personagens na ordem dos cards (todos os do escudo).
+    - `combate.adicionar`: personagem, npc, criatura (com `quantidade` para
+      vários) ou avulso (`nome`, `pv`). Sem `iniciativa`, rola. `pv_visivel`:
+      se os jogadores veem o PV.
+    - `combate.alterar`: iniciativa, pv_atual, pv_max, pv_visivel.
+    - `combate.remover`: tira da lista de iniciativa (não apaga nada do Mundo
+      nem a ficha). Só com pedido explícito do usuário.
+    - `combate.turno`: "proximo", "anterior" ou "reiniciar" (volta à rodada 1).
+    Não muda as fichas dos jogadores nem dá recompensas: isso é na tela.
+
+    Com simular=true (padrão) nada é gravado: a resposta traz o antes →
+    depois. Mostre ao usuário e só chame com simular=false depois que ele
+    confirmar. Exige ser mestre/moderador e conexão com a permissão "editar o
+    Escudo do Mestre e a Loja"."""
+    mudancas = _objeto(mudancas, '{"ordem": [...], "combate": {...}}')
+    return await _gravar(
+        f"/campanha/{campanha}/escudo/ia/editar/", mudancas, simular, "A edição do Escudo", PROXIMO_PASSO_MUDANCAS
+    )
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_loja(campanha: int) -> dict[str, Any]:
+    """O catálogo da Loja da campanha: as prateleiras (categorias: nome,
+    ícone, cor, ordem, se os jogadores veem, rotação da vitrine) e os
+    produtos (id, nome, origem = o equipamento que se vende, com tipo e id,
+    preço, estoque, se está à venda, ordem e prateleiras). Traz também as
+    últimas compras e quantos anúncios há no Comércio Livre, só para
+    consulta: saldos e compras nunca mudam pelo conector. Só mestre/moderador."""
+    return await _get(f"/campanha/{campanha}/loja/ia/")
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def editar_loja(campanha: int, mudancas: dict[str, Any] | str, simular: bool = True) -> dict[str, Any]:
+    """Muda o catálogo da Loja, tudo ou nada. Leia antes com `ler_loja`. Só
+    mande o que muda:
+
+    {"categorias": {"criar": [{"ref": "armas", "nome": "Armas", "icone": "sword",
+                               "cor": "#7f1d1d", "visivel_para_jogadores": true}],
+                    "alterar": [{"id": 3, "nome": "Poções"},
+                                {"ids": [4, 5], "cor": "#1d4ed8"}],
+                    "apagar": [6]},
+     "produtos": {"criar": [{"origem": {"tipo": "armacampanha", "id": 5}, "preco": 120,
+                             "quantidade_disponivel": 3, "categorias": ["@armas"]},
+                            {"origem": {"tipo": "armas", "id": 40}, "preco": 15}],
+                  "alterar": [{"id": 21, "preco": 90, "disponivel": false},
+                              {"ids": [22, 23], "quantidade_disponivel": null}],
+                  "apagar": [24]}}
+
+    - `origem`: o equipamento vendido. Do Mundo: itemcampanha, armacampanha,
+      armaduracampanha (ids de `ler_arvore_do_mundo`/`buscar_no_mundo`). Da
+      biblioteca do sistema: itens, armas, armaduras (ids de
+      `buscar_na_biblioteca`). O nome e os números vêm do equipamento.
+    - Produto: preco (≥ 0), quantidade_disponivel (null = ilimitado),
+      disponivel (à venda), ordem, categorias (ids ou "@ref" do lote).
+    - Prateleira: nome, descricao, icone (emoji ou nome da biblioteca de
+      ícones), cor (#rrggbb), ordem, visivel_para_jogadores, rotacao_ativa,
+      rotacao_quantidade, rotacao_intervalo_minutos, rotacao_metodo.
+    - `apagar` vai para a lixeira da campanha (`restaurar_da_lixeira`
+      devolve). Tirar um produto não apaga as compras feitas; apagar uma
+      prateleira deixa os produtos na loja. Só com pedido explícito.
+    - Saldo dos jogadores, histórico de compras e Comércio Livre não mudam
+      por aqui: pedir é erro.
+
+    Com simular=true (padrão) nada é gravado: a resposta traz o antes →
+    depois e o que iria para a lixeira. Mostre ao usuário e só chame com
+    simular=false depois que ele confirmar. Exige ser mestre/moderador e
+    conexão com a permissão "editar o Escudo do Mestre e a Loja"."""
+    mudancas = _objeto(mudancas, '{"categorias": {...}, "produtos": {...}}')
+    return await _gravar(
+        f"/campanha/{campanha}/loja/ia/editar/", mudancas, simular, "A edição da Loja", PROXIMO_PASSO_MUDANCAS
+    )
+
+
+# ------------------------------------------- criação guiada e nível (TCC e D&D)
+
+
+async def _post_leitura(caminho: str, corpo: dict[str, Any]) -> Any:
+    """POST que só calcula (escolhas, conta de Habilidade): o erro de regra
+    volta como texto, como nas ferramentas que gravam."""
+    try:
+        return await _cliente().post(caminho, corpo)
+    except ErroDaApi as exc:
+        if exc.status == 400 and isinstance(exc.corpo, dict) and "erros" in exc.corpo:
+            linhas = [f"- {onde}: {msg}" for onde, msg in _achatar(exc.corpo["erros"])]
+            raise ToolError("Não fecha com as regras:\n" + "\n".join(linhas)) from exc
+        raise ToolError(str(exc)) from exc
+
+
+def _sistema(sistema: str) -> str:
+    valor = sistema.strip().lower()
+    if valor in ("d&d", "dnd5e", "d&d 2024", "dnd 2024", "5e"):
+        valor = "dnd"
+    if valor not in ("tcc", "dnd"):
+        raise ToolError('Sistema "{}" não existe aqui. Use "tcc" (Sistema TCC) ou "dnd" (D&D 2024).'.format(sistema))
+    return valor
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_regras_de_criacao(sistema: str, completo: bool = False) -> dict[str, Any]:
+    """O que se escolhe antes de tudo para criar uma ficha pelas regras.
+    `sistema`: "tcc" ou "dnd" (D&D 2024).
+
+    TCC: classes (PV, PE, perícias, níveis de Poder Geral/Habilidade,
+    truques), truques, origens, perícias, Poderes Gerais com requisitos, a
+    classe personalizada e as regras de atributo. D&D: classes, espécies,
+    antecedentes, conjunto padrão, compra de pontos, tendências e XP.
+
+    As descrições vêm curtas; `completo=true` traz inteiras (maior). Use
+    para conversar com o usuário sobre o conceito; depois,
+    `ver_escolhas_da_criacao`."""
+    params = {"completo": "1"} if completo else None
+    return await _get(f"/personagem/ia/criacao/{_sistema(sistema)}/", params)
+
+
+@mcp.tool(annotations=LEITURA)
+async def ver_escolhas_da_criacao(
+    sistema: str, conceito: dict[str, Any] | str, completo: bool = False
+) -> dict[str, Any]:
+    """As escolhas do nível 1 para um conceito, montadas pelo app (nada é
+    gravado). Mesmo formato das de `ver_proximo_nivel`.
+
+    TCC: {"classe": "Combatente", "truque": "Poderoso", "origem": "Atleta",
+          "atributos": {"Agi": 2, "For": 3, "Int": 1, "Pre": 1, "Vig": 2}}
+    D&D: {"classe": "Mago", "especie": "Elfo", "antecedente": "Sábio"}
+         (com "atributos" e "bonus_antecedente", os talentos que pedem
+         atributo já vêm filtrados).
+
+    Cada escolha tem `id`, `titulo`, `quantidade` e `opcoes` (o `valor` é o
+    que se responde); uma opção com `subescolhas` pede mais se for escolhida.
+    `textos` diz o que mais a criação pede (nome, Técnica, Habilidade...).
+    Mostre as opções ao usuário e deixe ele decidir."""
+    corpo = _objeto(conceito, '{"classe": ..., "truque": ..., "origem": ..., "atributos": {...}}')
+    if completo:
+        corpo = {**corpo, "completo": True}
+    return await _post_leitura(f"/personagem/ia/criacao/{_sistema(sistema)}/escolhas/", corpo)
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=False,
+                                      open_world_hint=False))
+async def rolar_atributos_dnd() -> dict[str, Any]:
+    """Rola os atributos de uma ficha de D&D no servidor (4d6, descarta o
+    menor, seis vezes). Devolve os valores e um `token`: a criação só aceita
+    valores rolados com ele ({"metodo": "rolagem", "valores": {...},
+    "token": ...}). Não grava nada; role só se o usuário quiser rolar."""
+    return await _post_leitura("/personagem/ia/criacao/dnd/rolar-atributos/", {})
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def criar_personagem_guiado(
+    sistema: str, ficha: dict[str, Any] | str, simular: bool = True
+) -> dict[str, Any]:
+    """Cria uma ficha do usuário no nível 1 pelas regras (TCC ou D&D 2024),
+    no modo automático do app: ela já nasce pronta para `subir_nivel`.
+
+    TCC: {"nome": "Ana", "classe": "Combatente", "truque": "Poderoso",
+          "origem": "Atleta", "atributos": {"Agi": 2, "For": 3, "Int": 1, "Pre": 1, "Vig": 2},
+          "escolhas": {"pericias": ["Lutar", "Percepção", "Iniciativa"], ...},
+          "tecnica": {"nome": "Chamas", "descricao": "...", "mecanica": "...", "limitacoes": "..."},
+          "habilidade": {"nome": "Soco Flamejante", "descricao": "..."},
+          "historia": "..."}
+    D&D: {"nome": "Bram", "classe": "Guerreiro", "especie": "Humano", "antecedente": "Soldado",
+          "atributos": {"metodo": "padrao", "valores": {"for": 15, "des": 14, "con": 13,
+                                                       "int": 12, "sab": 10, "car": 8}},
+          "bonus_antecedente": {"for": 2, "con": 1}, "tendencia": "Neutro e Bom",
+          "escolhas": {...}}
+
+    `escolhas` responde as de `ver_escolhas_da_criacao` ({id: [valores]};
+    "aumento": {id: {atributo: pontos}}). `campanha` (opcional) põe a ficha
+    numa campanha de que o usuário participa.
+
+    Com simular=true (padrão) nada é gravado: a resposta traz a ficha como
+    ficaria. Mostre ao usuário e só chame com simular=false depois que ele
+    confirmar. Conta no limite de personagens do plano. Exige o escopo
+    "mundo"."""
+    ficha = _objeto(ficha, '{"nome": ..., "classe": ..., "atributos": {...}, "escolhas": {...}}')
+    return await _gravar(f"/personagem/ia/criacao/{_sistema(sistema)}/criar/", ficha, simular, "A ficha", PROXIMO_PASSO)
+
+
+@mcp.tool(annotations=LEITURA)
+async def ver_proximo_nivel(personagem: int, classe: str = "", completo: bool = False) -> dict[str, Any]:
+    """O que o próximo nível de uma ficha do usuário dá e pede, pelas regras
+    do sistema dela (TCC ou D&D): `ganhos` automáticos (PV, PE, bônus,
+    características), `escolhas` (trilha, Poder Geral, Habilidade, atributo,
+    magias, subclasse, talento...) e a `revisao` para mandar em `subir_nivel`.
+
+    D&D: `classe` para subir em outra classe (multiclasse; as possíveis vêm
+    em `classes_disponiveis`). Se a ficha foi feita à mão (ou por
+    `importar_personagem`), a resposta diz como ligar o modo automático."""
+    params: dict[str, Any] = {}
+    if classe.strip():
+        params["classe"] = classe.strip()
+    if completo:
+        params["completo"] = "1"
+    return await _get(f"/personagem/{personagem}/ia/nivel/", params or None)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def subir_nivel(personagem: int, nivel: dict[str, Any] | str, simular: bool = True) -> dict[str, Any]:
+    """Sobe um nível numa ficha do usuário, com as escolhas de
+    `ver_proximo_nivel`:
+
+    TCC: {"escolhas": {"trilha": ["nova:Duelista"]}, "revisao": "...",
+          "habilidades": {"habilidade": {"nome": "Raio", "descricao": "..."}},
+          "aprimoramentos": {"aprimoramento_1": {"nome": "...", "descricao": "..."}}}
+    D&D: {"classe": "Guerreiro", "escolhas": {...}, "pv_modo": "media", "revisao": "..."}
+
+    `habilidades`/`aprimoramentos` (TCC) vão pelo id da escolha que os pede;
+    a Habilidade pode vir montada por pontos ({"nome", "construcao"}, ver
+    `calcular_habilidade_tcc`) ou só com nome e descrição. `pv_modo` (D&D):
+    "media" ou "rolar" (a prévia usa a média; o dado só rola ao gravar).
+
+    Com simular=true (padrão) nada é gravado: a resposta traz o antes →
+    depois (PV, PE, atributos, perícias, poderes, magias...). Mostre ao
+    usuário e só chame com simular=false depois que ele confirmar. Exige a
+    permissão "edição das suas fichas"."""
+    corpo = _objeto(nivel, '{"escolhas": {...}, "revisao": "..."}')
+    return await _gravar(f"/personagem/{personagem}/ia/nivel/subir/", corpo, simular, "O nível", PROXIMO_PASSO_MUDANCAS)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def desfazer_nivel(personagem: int, simular: bool = True, confirmar_conflitos: bool = False) -> dict[str, Any]:
+    """Desfaz o último nível de uma ficha no modo automático (um por vez), e
+    a ficha volta ao que era. Só com pedido do usuário.
+
+    Com simular=true (padrão) nada muda: a resposta traz o antes → depois e
+    os `conflitos` (o que foi editado à mão depois daquele nível e se
+    perderia). Com conflitos, gravar exige confirmar_conflitos=true, e só
+    depois de o usuário aceitar perdê-los. A criação e a ativação não se
+    desfazem. Exige a permissão "edição das suas fichas"."""
+    corpo = {"confirmar_conflitos": confirmar_conflitos}
+    return await _gravar(f"/personagem/{personagem}/ia/nivel/desfazer/", corpo, simular, "Desfazer", PROXIMO_PASSO_MUDANCAS)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
+    )
+)
+async def ativar_modo_automatico(
+    personagem: int, dados: dict[str, Any] | str, simular: bool = True
+) -> dict[str, Any]:
+    """Liga o modo automático numa ficha feita à mão, para ela subir de
+    nível pelas regras. Não muda as linhas da ficha; registra o que ela é.
+    `ver_proximo_nivel` traz a sugestão lida da ficha (TCC).
+
+    TCC: {"classe": "Combatente", "truque": "Poderoso", "origem": "Atleta", "nivel": 3,
+          "resistencias": {"forte": "Fortitude", "media": "Reflexos"},
+          "trilhas": [{"nome": "Duelista", "poderes": 1}]}
+    D&D: {"classes": [{"classe": "Guerreiro", "nivel": 3, "subclasse": "Campeão"}],
+          "especie": "Humano", "antecedente": "Soldado", "tendencia": "Neutro e Bom"}
+
+    Com simular=true (padrão) nada muda. Confirme com o usuário antes de
+    gravar: a ativação não se desfaz. Exige a permissão "edição das suas
+    fichas"."""
+    corpo = _objeto(dados, '{"classe": ..., "nivel": ...}')
+    return await _gravar(f"/personagem/{personagem}/ia/ativar/", corpo, simular, "A ativação", PROXIMO_PASSO_MUDANCAS)
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_regras_de_habilidade_tcc() -> dict[str, Any]:
+    """As tabelas do criador de Habilidades por pontos do Sistema TCC
+    (Capítulo 5): execução, alcance, duração, alvo/área, resistência, tipos de
+    dano, efeitos e o custo de cada um, e os pontos e PE por nível. Use para
+    montar a `construcao` de `calcular_habilidade_tcc`."""
+    return await _get("/personagem/ia/habilidades-tcc/regras/")
+
+
+@mcp.tool(annotations=LEITURA)
+async def calcular_habilidade_tcc(
+    personagem: int, construcao: dict[str, Any] | str, nivel_maximo: int | None = None
+) -> dict[str, Any]:
+    """A conta de uma Habilidade do TCC montada por pontos, na ficha dada
+    (DT, nível máximo e truques dela): pontos gastos, PE, erros e avisos.
+    Nada é gravado. `nivel_maximo`: o do nível novo, ao subir de categoria.
+    Com a conta fechada, mande {"nome", "descricao", "construcao"} em
+    `subir_nivel` (habilidades) ou na criação (habilidade)."""
+    corpo: dict[str, Any] = {"construcao": _objeto(construcao, '{"nivel": 1, "alcance": "curto", ...}')}
+    if nivel_maximo is not None:
+        corpo["nivel_maximo"] = nivel_maximo
+    return await _post_leitura(f"/personagem/{personagem}/ia/habilidades-tcc/calcular/", corpo)
 
 
 @mcp.resource("tccrpg://formato-do-personagem", name="formato-do-personagem", mime_type="text/markdown",

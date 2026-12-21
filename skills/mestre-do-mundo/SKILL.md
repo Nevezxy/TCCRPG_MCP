@@ -15,8 +15,10 @@ pelas ferramentas do conector **TCC RPG**:
   `listar_sistemas`, `buscar_na_biblioteca`, `ler_da_biblioteca`;
 - gravar: `importar_no_mundo` (criar), `editar_mundo` (mudar, ligar, apagar),
   `ver_lixeira` / `restaurar_da_lixeira`;
-- fichas de jogador: `importar_personagem`, `listar_personagens`,
-  `ler_personagem`, `editar_personagem`.
+- fichas de jogador: `ler_regras_de_criacao`, `ver_escolhas_da_criacao`,
+  `criar_personagem_guiado`, `ver_proximo_nivel`, `subir_nivel`,
+  `desfazer_nivel`, `ativar_modo_automatico`, `importar_personagem`,
+  `listar_personagens`, `ler_personagem`, `editar_personagem`.
 
 **Sem o conector** a skill também funciona: veja "Sem o conector" no fim.
 
@@ -107,8 +109,8 @@ Nunca grave sem confirmação. Nunca apague sem o mestre ter pedido.
 
 ## Organização (pastas)
 
-Use as pastas que a campanha já tem: `ler_arvore_do_mundo` traz o nome e o
-id de cada pasta, e o id vai em `dados.pasta`. Não crie uma pasta com o nome
+Use as pastas que a campanha já tem: `listar_pastas` (ou a árvore) traz o
+nome, o id, o ícone e a cor de cada pasta, e o id vai em `dados.pasta`. Não crie uma pasta com o nome
 de outra que já existe. Se a campanha ainda não tem organização, proponha
 esta estrutura de referência:
 
@@ -121,8 +123,11 @@ esta estrutura de referência:
 | Missões | `MISSÕES`, dentro da pasta da região onde acontecem |
 | Loot | `LOOT`, com no máximo 3 documentos: (1) índice e recompensas por criatura, (2) tabelas por rank, (3) referência de ranks e valores |
 
-Mover de pasta = `editar_mundo` com `dados.pasta`. Pasta que ficou vazia
-pode ser apagada pelo mestre no app (o conector não apaga pastas): avise.
+Mover de pasta = `editar_mundo` com `dados.pasta`. Pastas novas vão no lote
+(tipo "pasta", ver `FORMATO_DO_LOTE.md`); renomear, mover, mudar ícone/cor
+(várias de uma vez com `ids`) é `editar_mundo` com tipo "pasta". Apagar uma
+pasta só a pedido do usuário: apaga as subpastas junto e manda as entidades
+para a raiz (a prévia diz quantas), e fica na lixeira.
 
 ## Locais e escala
 
@@ -189,6 +194,34 @@ Item que já existe na biblioteca do sistema: copie os números de
 
 ## Personagens (fichas de jogador)
 
+### Pelas regras, do nível 1 ao 20 (TCC ou D&D 2024)
+
+O jeito preferido: o mesmo assistente do app, que monta as escolhas e
+confere tudo pelo livro. A ficha nasce no modo automático e sobe de nível
+pelas regras.
+
+1. **Conceito**: `ler_regras_de_criacao("tcc" | "dnd")`. Converse com o
+   usuário: classe, truque e origem (TCC) ou classe, espécie e antecedente
+   (D&D), e os atributos (TCC: todos em 1, 4 pontos, máximo 3, um pode ir a
+   0; D&D: conjunto padrão, compra de 27 pontos ou `rolar_atributos_dnd`).
+2. **Escolhas do nível 1**: `ver_escolhas_da_criacao`. Mostre as opções de
+   cada escolha (perícias, resistências, Poder Geral, magias, talento,
+   equipamento...) e deixe o usuário decidir; sugira, explicando o porquê.
+3. `criar_personagem_guiado` com simular=true; mostre a ficha; grave com
+   simular=false depois do "sim".
+
+**Subir de nível**: `ver_proximo_nivel` → mostre os ganhos e as escolhas →
+o usuário escolhe → `subir_nivel` com simular=true (antes → depois) →
+grave depois do "sim", mandando a `revisao` da leitura. Errou?
+`desfazer_nivel` volta o último (com conflitos, só se o usuário aceitar
+perder as edições feitas à mão depois). Uma ficha feita à mão sobe pelas
+regras depois de `ativar_modo_automatico`; `ver_proximo_nivel` diz o que
+informar. Habilidade do TCC num slot: pode ficar "a definir" (só nome), ou
+ser montada por pontos com `ler_regras_de_habilidade_tcc` e
+`calcular_habilidade_tcc`, com o mestre.
+
+### À mão (`importar_personagem`)
+
 `importar_personagem` cria um personagem **do usuário** (ficha TCC), com
 atributos (Agi, For, Int, Pre, Vig), perícias pelo nome, itens, armas,
 armaduras, técnicas, poderes e habilidades. Formato no recurso
@@ -219,7 +252,8 @@ gravar.
 - `remover` apaga de vez. Na prévia, liste o que será removido pelo nome.
 - `editavel: false` (D&D ou ficha arquivada pelo plano): explique e pare.
 - Erro de permissão ao editar = a conexão não tem "edição das suas fichas".
-  Diga ao usuário para reconectar marcando essa opção (Perfil → Integrações).
+  Diga ao usuário para aumentar a permissão da conexão no site (Perfil →
+  Integrações → "Permissões"): vale na hora, sem reconectar.
 - Subir de nível: confira no manual o que o nível dá antes de propor números.
 - Habilidades vêm com `aprimoramentos` (as evoluções), cada um com id. Para
   mudá-los, `alterar` a habilidade com `"aprimoramentos": {"adicionar": [...],
@@ -254,7 +288,8 @@ confirmar, gravar. Exige a permissão "editar e apagar no Mundo".
 - Trocar uma conexão de tipo = `remover` a antiga e `adicionar` a nova no
   mesmo lote.
 - Erro de permissão = a conexão não tem "editar e apagar no Mundo". Diga ao
-  usuário para reconectar marcando essa opção (Perfil → Integrações).
+  usuário para aumentar a permissão da conexão no site (Perfil → Integrações
+  → "Permissões"): vale na hora, sem reconectar.
 
 Sem o conector, a IA não edita: descreva a mudança para o mestre fazer no app.
 

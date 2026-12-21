@@ -59,7 +59,8 @@ def test_arvore_sem_campos_de_desenho_e_com_as_pastas(api):
     assert chamar("ler_arvore_do_mundo", campanha=7) == {
         "total": 1,
         "entidades": [{"tipo": "npc", "id": 1, "nome": "Ilsa", "pasta": 3, "visivel_para_jogadores": False}],
-        "pastas": [{"id": 3, "nome": "INIMIGOS", "pasta_pai": None}],
+        "pastas": [{"id": 3, "nome": "INIMIGOS", "pasta_pai": None, "icone": None, "cor": "#000", "ordem": None,
+                    "visivel_para_jogadores": None}],
     }
 
 
@@ -211,9 +212,14 @@ def test_ferramentas_que_mudam_algo():
     gravam = {n for n, t in ferramentas.items() if not (t.annotations and t.annotations.read_only_hint)}
     assert gravam == {
         "importar_no_mundo", "importar_personagem", "editar_personagem", "editar_mundo", "restaurar_da_lixeira",
+        "editar_escudo_do_mestre", "editar_loja",
+        "criar_personagem_guiado", "subir_nivel", "desfazer_nivel", "ativar_modo_automatico",
     }
     destrutivas = {n for n in gravam if ferramentas[n].annotations.destructive_hint}
-    assert destrutivas == {"editar_personagem", "editar_mundo"}
+    assert destrutivas == {
+        "editar_personagem", "editar_mundo", "editar_escudo_do_mestre", "editar_loja",
+        "subir_nivel", "desfazer_nivel", "ativar_modo_automatico",
+    }
     assert not any(p in n for n in ferramentas for p in ("excluir", "apagar", "deletar"))
     for nome in gravam - {"restaurar_da_lixeira"}:
         assert ferramentas[nome].input_schema["properties"]["simular"]["default"] is True
@@ -388,3 +394,199 @@ def test_ler_diretrizes_traz_o_catalogo_de_campos(api):
     assert chamar("ler_diretrizes")["campos_das_entidades"] == catalogo
     [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://formato-do-lote"))
     assert "campos_das_entidades" in conteudo.content
+
+
+# ------------------------------------------------------------- pastas
+
+
+PASTAS = [
+    {"id": 3, "nome": "Inimigos", "pasta_pai": None, "icone": "Skull", "cor": "#7f1d1d", "ordem": 0,
+     "visivel_para_jogadores": False, "campanha": 7, "subpastas_count": 1, "criado_em": "x"},
+    {"id": 4, "nome": "Covis", "pasta_pai": 3, "icone": "🐉", "cor": None, "ordem": 1,
+     "visivel_para_jogadores": True, "campanha": 7, "subpastas_count": 0, "criado_em": "x"},
+]
+ARVORE = {"entidades": [
+    {"tipo": "npc", "id": 1, "nome": "Ilsa", "pasta": 3},
+    {"tipo": "local", "id": 2, "nome": "Docas", "pasta": None},
+    {"tipo": "criatura", "id": 9, "nome": "Lobo", "pasta": 4},
+]}
+
+
+def test_listar_pastas_com_campos_e_contagens(api):
+    api.get("/campanha/7/pastas/").respond(200, json=PASTAS)
+    api.get("/campanha/7/arvore/").respond(200, json=ARVORE)
+    resultado = chamar("listar_pastas", campanha=7)
+    assert resultado["total"] == 2 and resultado["entidades_na_raiz"] == 1
+    assert resultado["pastas"][0] == {
+        "id": 3, "nome": "Inimigos", "pasta_pai": None, "icone": "Skull", "cor": "#7f1d1d", "ordem": 0,
+        "visivel_para_jogadores": False, "subpastas": 1, "entidades": 1,
+    }
+    assert resultado["pastas"][1]["subpastas"] == 0 and resultado["pastas"][1]["entidades"] == 1
+
+
+def test_ler_entidade_pasta_traz_o_conteudo(api):
+    api.get("/campanha/pastas/3/").respond(200, json=PASTAS[0])
+    api.get("/campanha/7/pastas/").respond(200, json=PASTAS)
+    api.get("/campanha/7/arvore/").respond(200, json=ARVORE)
+    pasta = chamar("ler_entidade", tipo="pasta", id=3)
+    assert pasta["nome"] == "Inimigos" and pasta["campanha"] == 7 and "criado_em" not in pasta
+    assert pasta["subpastas"] == [{"id": 4, "nome": "Covis"}]
+    assert pasta["entidades"] == [{"tipo": "npc", "id": 1, "nome": "Ilsa"}]
+
+
+def test_ler_entidade_pasta_sem_conteudo_ainda_responde(api):
+    api.get("/campanha/pastas/3/").respond(200, json=PASTAS[0])
+    api.get("/campanha/7/pastas/").respond(401, json={"detail": "Rota fora do alcance."})
+    pasta = chamar("ler_entidade", tipo="pasta", id=3)
+    assert pasta["id"] == 3 and "aviso" in pasta
+
+
+def test_ler_entidade_tipo_invalido_lista_pasta(api):
+    with pytest.raises(ToolError) as erro:
+        chamar("ler_entidade", tipo="prateleira", id=1)
+    assert "pasta" in str(erro.value) and "npc" in str(erro.value)
+
+
+def test_editar_mundo_pastas_em_lote_simula(api):
+    rota = api.post("/campanha/7/mundo/editar/").respond(200, json={"simulado": True, "alterados": []})
+    mudancas = {"alterar": [{"tipo": "pasta", "ids": [3, 4], "dados": {"cor": "#1d4ed8", "icone": "shield"}}]}
+    resultado = chamar("editar_mundo", campanha=7, mudancas=mudancas)
+    assert json.loads(rota.calls.last.request.content) == {**mudancas, "simular": True}
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_cor_invalida_volta_por_campo(api):
+    api.post("/campanha/7/mundo/editar/").respond(400, json={
+        "erros": {"alterar[0].dados.cor": ['Cor inválida: use hex no formato #rrggbb, como "#7f1d1d".']},
+    })
+    with pytest.raises(ToolError) as erro:
+        chamar("editar_mundo", campanha=7, mudancas={"alterar": [{"tipo": "pasta", "id": 3, "dados": {"cor": "vermelho"}}]})
+    assert "nada foi gravado" in str(erro.value) and "alterar[0].dados.cor: Cor inválida" in str(erro.value)
+
+
+# ---------------------------------------------------------- escudo e loja
+
+
+def test_ler_escudo(api):
+    api.get("/campanha/7/escudo/ia/").respond(200, json={"personagens": [], "ordem": [], "combate": None})
+    assert chamar("ler_escudo_do_mestre", campanha=7)["combate"] is None
+
+
+def test_editar_escudo_simula_por_padrao(api):
+    rota = api.post("/campanha/7/escudo/ia/editar/").respond(200, json={"simulado": True, "mudancas": {}})
+    mudancas = {"combate": {"adicionar": [{"todos_personagens": True}], "turno": "proximo"}}
+    resultado = chamar("editar_escudo_do_mestre", campanha=7, mudancas=mudancas)
+    assert json.loads(rota.calls.last.request.content) == {**mudancas, "simular": True}
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_editar_escudo_gravar_sem_proximo_passo(api):
+    rota = api.post("/campanha/7/escudo/ia/editar/").respond(200, json={"simulado": False, "mudancas": {}})
+    resultado = chamar("editar_escudo_do_mestre", campanha=7, mudancas='{"ordem": [2, 1]}', simular=False)
+    assert json.loads(rota.calls.last.request.content) == {"ordem": [2, 1], "simular": False}
+    assert "proximo_passo" not in resultado
+
+
+def test_editar_escudo_sem_permissao_explica(api):
+    api.post("/campanha/7/escudo/ia/editar/").respond(401, json={
+        "detail": 'Esta chave não edita o Escudo do Mestre nem a Loja. Reconecte escolhendo "editar o Escudo do Mestre e a Loja".',
+    })
+    with pytest.raises(ToolError) as erro:
+        chamar("editar_escudo_do_mestre", campanha=7, mudancas={"ordem": [1]})
+    assert "Escudo do Mestre" in str(erro.value)
+
+
+def test_ler_loja(api):
+    api.get("/campanha/7/loja/ia/").respond(200, json={"categorias": [], "produtos": [], "compras": {"total": 0}})
+    assert chamar("ler_loja", campanha=7)["compras"]["total"] == 0
+
+
+def test_editar_loja_simula_por_padrao(api):
+    rota = api.post("/campanha/7/loja/ia/editar/").respond(200, json={"simulado": True, "produtos": {}})
+    mudancas = {"produtos": {"criar": [{"origem": {"tipo": "armacampanha", "id": 5}, "preco": 120}]}}
+    resultado = chamar("editar_loja", campanha=7, mudancas=mudancas)
+    assert json.loads(rota.calls.last.request.content) == {**mudancas, "simular": True}
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_editar_loja_recusa_saldo_por_campo(api):
+    api.post("/campanha/7/loja/ia/editar/").respond(400, json={
+        "erros": {"saldo": ["O conector só muda o catálogo da Loja; saldos e compras ficam como estão."]},
+    })
+    with pytest.raises(ToolError) as erro:
+        chamar("editar_loja", campanha=7, mudancas={"saldo": {"3": 100}})
+    assert "A edição da Loja tem erros; nada foi gravado" in str(erro.value)
+    assert "saldo: O conector só muda o catálogo" in str(erro.value)
+
+
+# ----------------------------------------------- criação guiada e nível
+
+
+def test_regras_de_criacao_normaliza_o_sistema(api):
+    rota = api.get("/personagem/ia/criacao/dnd/").respond(200, json={"sistema": "dnd", "classes": []})
+    assert chamar("ler_regras_de_criacao", sistema="D&D")["sistema"] == "dnd"
+    assert "completo" not in rota.calls.last.request.url.params
+    chamar("ler_regras_de_criacao", sistema="dnd", completo=True)
+    assert rota.calls.last.request.url.params["completo"] == "1"
+
+
+def test_sistema_desconhecido_nem_chama_a_api(api):
+    with pytest.raises(ToolError) as erro:
+        chamar("ler_regras_de_criacao", sistema="gurps")
+    assert '"tcc"' in str(erro.value) and '"dnd"' in str(erro.value)
+
+
+def test_escolhas_da_criacao_com_erro_de_regra(api):
+    api.post("/personagem/ia/criacao/tcc/escolhas/").respond(400, json={"erros": {"regra": ["Distribua exatamente 4 pontos."]}})
+    with pytest.raises(ToolError) as erro:
+        chamar("ver_escolhas_da_criacao", sistema="tcc", conceito={"classe": "Tank", "atributos": {}})
+    assert "regra: Distribua exatamente 4 pontos." in str(erro.value)
+
+
+def test_criar_personagem_guiado_simula_por_padrao(api):
+    rota = api.post("/personagem/ia/criacao/tcc/criar/").respond(200, json={"simulado": True, "ficha": {}})
+    resultado = chamar("criar_personagem_guiado", sistema="tcc", ficha={"nome": "Ana", "classe": "Tank"})
+    assert json.loads(rota.calls.last.request.content) == {"nome": "Ana", "classe": "Tank", "simular": True}
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_ver_proximo_nivel_passa_a_classe(api):
+    rota = api.get("/personagem/5/ia/nivel/").respond(200, json={"modo_automatico": "dnd", "escolhas": []})
+    chamar("ver_proximo_nivel", personagem=5, classe=" Mago ")
+    assert rota.calls.last.request.url.params["classe"] == "Mago"
+
+
+def test_subir_nivel_simula_e_grava(api):
+    rota = api.post("/personagem/5/ia/nivel/subir/").respond(200, json={"simulado": True, "mudancas": {}})
+    nivel = {"escolhas": {"trilha": ["nova:Duelista"]}, "revisao": "abc"}
+    assert "proximo_passo" in chamar("subir_nivel", personagem=5, nivel=nivel)
+    assert json.loads(rota.calls.last.request.content) == {**nivel, "simular": True}
+    chamar("subir_nivel", personagem=5, nivel=nivel, simular=False)
+    assert json.loads(rota.calls.last.request.content)["simular"] is False
+
+
+def test_subir_nivel_sem_permissao(api):
+    api.post("/personagem/5/ia/nivel/subir/").respond(401, json={
+        "detail": 'Esta chave não edita fichas. Reconecte escolhendo "edição das suas fichas".'})
+    with pytest.raises(ToolError) as erro:
+        chamar("subir_nivel", personagem=5, nivel={"escolhas": {}})
+    assert "edição das suas fichas" in str(erro.value)
+
+
+def test_desfazer_nivel_manda_a_confirmacao(api):
+    rota = api.post("/personagem/5/ia/nivel/desfazer/").respond(200, json={"simulado": True, "conflitos": []})
+    chamar("desfazer_nivel", personagem=5)
+    assert json.loads(rota.calls.last.request.content) == {"confirmar_conflitos": False, "simular": True}
+    chamar("desfazer_nivel", personagem=5, simular=False, confirmar_conflitos=True)
+    assert json.loads(rota.calls.last.request.content) == {"confirmar_conflitos": True, "simular": False}
+
+
+def test_ativar_e_habilidade_tcc(api):
+    ativar = api.post("/personagem/5/ia/ativar/").respond(200, json={"simulado": True})
+    chamar("ativar_modo_automatico", personagem=5, dados={"classe": "Tank", "nivel": 3})
+    assert json.loads(ativar.calls.last.request.content)["simular"] is True
+    conta = api.post("/personagem/5/ia/habilidades-tcc/calcular/").respond(200, json={"pe": 2, "erros": []})
+    assert chamar("calcular_habilidade_tcc", personagem=5, construcao={"nivel": 1}, nivel_maximo=2)["pe"] == 2
+    assert json.loads(conta.calls.last.request.content) == {"construcao": {"nivel": 1}, "nivel_maximo": 2}
+    api.post("/personagem/ia/criacao/dnd/rolar-atributos/").respond(200, json={"valores": [15], "token": "t"})
+    assert chamar("rolar_atributos_dnd")["token"] == "t"
