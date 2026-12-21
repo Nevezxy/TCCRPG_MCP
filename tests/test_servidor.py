@@ -628,3 +628,14 @@ def test_criar_capitulo_do_manual(api):
     assert json.loads(rota.calls.last.request.content) == {
         "titulo": "Descanso", "texto": "# Descanso\n\nCurto: 1 hora.", "simular": True,
     }
+
+
+def test_guia_de_edicao_do_manual_cobre_todas_as_acoes():
+    guia = chamar("ler_guia_de_edicao_do_manual")
+    for acao in ("trocar", "reescrever", "remover", "titulo", "inserir_depois", "agrupar_em_colunas", "formatar",
+                 "formatar_tabela", "formatar_lista", "formatar_destaque", "formatar_colunas", "pagina",
+                 "inserir_linha", "inserir_coluna", "remover_linha", "remover_coluna"):
+        assert f"`{acao}`" in guia, acao
+    for tipo in ("paragrafo", "titulo", "item", "lista", "tabela", "destaque", "citacao", "colunas", "separador",
+                 "quebra_de_coluna"):
+        assert f"`{tipo}`" in guia, tipo
