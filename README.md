@@ -14,17 +14,17 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | Ferramenta | Faz | Grava? |
 |---|---|---|
 | `listar_campanhas` | Campanhas que a chave alcança | não |
-| `ler_arvore_do_mundo` | Todas as entidades da campanha (tipo, id, nome) | não |
+| `ler_arvore_do_mundo` | Todas as entidades da campanha (tipo, id, nome, pasta) e as pastas (id, nome, pasta-mãe) | não |
 | `buscar_no_mundo` | Busca por nome e texto | não |
 | `ler_entidade` | Todos os campos de uma entidade | não |
-| `tipos_de_conexao` | Tipos de conexão que já existem ("Membro de", "Contém"...) | não |
-| `ler_guia_de_criacao` | Como criar bem: fluxo, escala, ameaças, exemplos (a skill abaixo) | não |
+| `tipos_de_conexao` | Tipos de conexão que já existem ("Membro", "Contém"...) | não |
+| `ler_guia_de_criacao` | Como criar bem: fluxo, organização, escala, ameaças, itens e loot, exemplos (a skill abaixo) | não |
 | `ler_diretrizes` | Seções, campos e regras de escala de cada tipo | não |
 | `listar_capitulos_do_manual` / `ler_manual` | Regras do sistema | não |
 | `listar_sistemas` | Sistemas de regras (TCC, D&D 2024...) com o tamanho da biblioteca e as tags de cada tipo | não |
 | `buscar_na_biblioteca` | Busca no catálogo de itens, armas, armaduras, poderes, habilidades/magias, regras, modificações e grupos de armas (resumo paginado) | não |
 | `ler_da_biblioteca` | Uma entrada inteira do catálogo, com os aprimoramentos das habilidades | não |
-| `importar_no_mundo` | Cria pastas, entidades e conexões (até 100, tudo ou nada); NPC e criatura com ficha de ameaça do sistema, personalizada por ajustes | só com `simular=false` |
+| `importar_no_mundo` | Cria pastas, entidades e conexões (até 100, tudo ou nada); NPC e criatura com a ficha inteira ou a ameaça pronta do sistema com ajustes. Aceita o lote como objeto ou texto JSON, e avisa quando ele chega truncado | só com `simular=false` |
 | `importar_personagem` | Cria um personagem seu (ficha TCC) com atributos, perícias, itens, armas, técnicas, poderes e habilidades; o que já está na biblioteca entra copiado com `{"da_biblioteca": id}` | só com `simular=false` |
 | `listar_personagens` / `ler_personagem` | Suas fichas, inteiras, com o id de cada linha | não |
 | `editar_personagem` | Muda campos, atributos, perícias, status e adiciona/altera/remove itens, armas, técnicas... e os aprimoramentos das habilidades de uma ficha sua (tudo ou nada) | só com `simular=false`; exige o escopo "fichas" |
@@ -193,8 +193,9 @@ boa, responda "pode gravar".
 
 [`skills/mestre-do-mundo`](skills/mestre-do-mundo) ensina a IA o fluxo (buscar
 → simular → mostrar a prévia → gravar), como escrever cada tipo de entidade,
-a escala dos locais e como escolher classe, papel e nível das ameaças. Não
-grava nada sozinha: usa as ferramentas deste servidor.
+a organização em pastas, a escala dos locais, como calcular a ficha das
+ameaças pelo Capítulo 9 e como dar rank e valor a itens e loot. Não grava
+nada sozinha: usa as ferramentas deste servidor.
 
 **Com o conector, não precisa instalar**: ele entrega este mesmo texto pela
 ferramenta `ler_guia_de_criacao`, e as instruções do servidor pedem que a IA o

@@ -49,7 +49,12 @@ def _mensagem(status: int, corpo: Any) -> str:
     if status == 404:
         return f"Não encontrado: {detalhe or 'confira o id.'}"
     if status == 429:
-        return "Limite de requisições atingido (a importação aceita 60 por hora). Tente mais tarde."
+        # Cada rota tem o seu balde (importar 60/h; editar e restaurar 120/h),
+        # e a simulação conta: a mensagem não pode citar só um deles.
+        return (
+            "Limite de requisições atingido (importar aceita 60 lotes por hora; editar e restaurar, 120; "
+            "simular também conta). Espere alguns minutos antes de tentar de novo."
+        )
     if status >= 500:
         return f"O servidor do TCC RPG falhou ({status}). Tente de novo em instantes."
     return detalhe or f"A API respondeu {status}."

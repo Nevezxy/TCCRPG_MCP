@@ -10,20 +10,24 @@ Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
      "dados": {"nome": "Docas de Varenna", "pasta": "@p-guilda", "escala": 3,
                "conteudo": "# Descrição\nCais de pedra..."}},
     {"ref": "ilsa", "tipo": "npc",
-     "dados": {"nome": "Ilsa Corvo", "pasta": "@p-guilda", "ocupacao": "Mestra da guilda", "localizacao": "@docas"}},
+     "dados": {"nome": "Ilsa Corvo", "pasta": "@p-guilda", "ocupacao": "Mestra da guilda", "localizacao": "@docas",
+               "visivel_para_jogadores": false}},
     {"ref": "bruto", "tipo": "npc", "dados": {"nome": "Bruto"},
      "ficha_ameaca": {"classe": "Guerreiro", "papel": "Servo", "nivel": "3"}}
   ],
   "conexoes": [
-    {"de": "@ilsa", "para": "@docas", "tipo": "Frequenta"},
-    {"de": "@bruto", "para": {"tipo": "organizacao", "id": 42}, "tipo": "Membro de"}
+    {"de": "@ilsa", "para": "@docas", "tipo": "LOCAL"},
+    {"de": "@bruto", "para": {"tipo": "organizacao", "id": 42}, "tipo": "Membro"}
   ]
 }
 ```
 
+- Mande o lote como objeto. Até 100 itens, mas com fichas completas prefira
+  poucos NPCs por chamada: lote grande chega truncado (reenvie inteiro).
 - `ref` é um apelido temporário; "@ref" aponta para um item do mesmo lote.
   Para algo que já existe: em `conexoes`, {"tipo": "npc", "id": 12}; em
-  `dados` (pasta, localizacao...), o id numérico. Ids pela busca/árvore.
+  `dados` (pasta, localizacao...), o id numérico. Ids pela busca/árvore
+  (`ler_arvore_do_mundo` traz também as pastas, com nome e id).
 - `tipo`: npc, local, organizacao, criatura, raca, divindade, sessao, missao,
   evento, documento, itemcampanha, armacampanha, armaduracampanha,
   tecnicacampanha, podercampanha, habilidadecampanha. (Imagem, mapa e canva
@@ -40,6 +44,8 @@ Lote da importação (`importar_no_mundo`). Até 100 itens; tudo ou nada.
   papel ou nível forem inválidos, o erro lista as opções. Com `"ajustes"`
   (substituir/adicionar/remover) a ameaça vira personalizada; ou escreva a
   ficha inteira em `dados.ficha` (não os dois). Ver `FORMATO_DA_FICHA.md`.
+- `visivel_para_jogadores` nasce `true` se não for mandado: mande `false`
+  para o que os jogadores ainda não podem ver.
 - `conexoes[].tipo`: prefira um nome de `tipos_de_conexao`. Um nome novo cria
   um tipo novo, para todas as campanhas: avise o usuário na prévia.
 - Hierarquia de locais: conexão "Contém" (maior → menor) ou "Fica em", só

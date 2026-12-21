@@ -48,13 +48,27 @@ def test_listar_campanhas_resume(api):
     assert campanha == {"id": 7, "nome": "Varenna", "mestre": "rafa", "descricao": "x" * 300}
 
 
-def test_arvore_sem_campos_de_desenho(api):
+def test_arvore_sem_campos_de_desenho_e_com_as_pastas(api):
     api.get("/campanha/7/arvore/").respond(200, json={"entidades": [
-        {"tipo": "npc", "id": 1, "nome": "Ilsa", "pasta": 3, "icone": "x", "cor": "#fff", "ordem": 0},
+        {"tipo": "npc", "id": 1, "nome": "Ilsa", "pasta": 3, "icone": "x", "cor": "#fff", "ordem": 0,
+         "visivel_para_jogadores": False},
     ]})
+    api.get("/campanha/7/pastas/").respond(200, json=[
+        {"id": 3, "nome": "INIMIGOS", "pasta_pai": None, "cor": "#000", "subpastas_count": 0},
+    ])
     assert chamar("ler_arvore_do_mundo", campanha=7) == {
-        "total": 1, "entidades": [{"tipo": "npc", "id": 1, "nome": "Ilsa", "pasta": 3}],
+        "total": 1,
+        "entidades": [{"tipo": "npc", "id": 1, "nome": "Ilsa", "pasta": 3, "visivel_para_jogadores": False}],
+        "pastas": [{"id": 3, "nome": "INIMIGOS", "pasta_pai": None}],
     }
+
+
+def test_arvore_sem_permissao_nas_pastas_ainda_responde(api):
+    api.get("/campanha/7/arvore/").respond(200, json={"entidades": []})
+    api.get("/campanha/7/pastas/").respond(401, json={"detail": "Rota fora do alcance."})
+    resultado = chamar("ler_arvore_do_mundo", campanha=7)
+    assert resultado["pastas"] is None
+    assert "id de pasta" in resultado["aviso"]
 
 
 def test_busca_passa_o_termo(api):
@@ -113,6 +127,30 @@ def test_importar_simula_por_padrao(api):
     assert "simular=false" in resultado["proximo_passo"]
 
 
+def test_importar_aceita_o_lote_em_texto_json(api):
+    rota = api.post("/campanha/7/mundo/importar/").respond(200, json={"simulado": True, "criados": {}})
+    lote = {"entidades": [{"ref": "ilsa", "tipo": "npc", "dados": {"nome": "Ilsa"}}]}
+    chamar("importar_no_mundo", campanha=7, lote=json.dumps(lote))
+    assert json.loads(rota.calls.last.request.content) == {**lote, "simular": True}
+
+
+def test_lote_truncado_pede_para_reenviar_sem_chamar_a_api(api):
+    rota = api.post("/campanha/7/mundo/importar/").respond(200, json={})
+    with pytest.raises(ToolError, match="truncado"):
+        chamar("importar_no_mundo", campanha=7, lote='{"entidades": [{"ref": "ilsa", "tipo": "np')
+    assert not rota.called
+
+
+def test_json_invalido_no_meio_diz_onde(api):
+    with pytest.raises(ToolError, match="linha 1, coluna"):
+        chamar("editar_mundo", campanha=7, mudancas='{"alterar": [}, "apagar": []}')
+
+
+def test_lote_cortado_fora_de_um_texto_tambem_e_truncado(api):
+    with pytest.raises(ToolError, match="truncado"):
+        chamar("importar_personagem", ficha='{"personagem": {"nome": "Ilsa"}')
+
+
 def test_importar_de_verdade(api):
     rota = api.post("/campanha/7/mundo/importar/").respond(201, json={"simulado": False, "criados": {}, "conexoes": 0, "avisos": []})
     resultado = chamar("importar_no_mundo", campanha=7, lote={"entidades": []}, simular=False)
@@ -137,7 +175,7 @@ def test_erros_do_lote_voltam_por_item(api):
 @pytest.mark.parametrize("status,trecho", [
     (401, "chave de integração foi recusada"),
     (403, "mestre ou um moderador"),
-    (429, "60 por hora"),
+    (429, "60 lotes por hora"),
     (502, "Tente de novo em instantes"),
 ])
 def test_erros_http_viram_mensagem_para_a_ia(api, status, trecho):
@@ -222,6 +260,7 @@ def test_guia_de_criacao_vem_da_skill():
     texto = resultado if isinstance(resultado, str) else json.dumps(resultado, ensure_ascii=False)
     assert "Mestre do Mundo" in texto and "name: mestre-do-mundo" not in texto
     assert "references/AMEACAS.md" in texto and "references/EXEMPLOS.md" in texto
+    assert "references/ITENS_E_LOOT.md" in texto
     [ferramenta] = [t for t in asyncio.run(servidor.mcp.list_tools()) if t.name == "ler_guia_de_criacao"]
     assert ferramenta.annotations.read_only_hint
     [conteudo] = asyncio.run(servidor.mcp.read_resource("tccrpg://guia-de-criacao"))

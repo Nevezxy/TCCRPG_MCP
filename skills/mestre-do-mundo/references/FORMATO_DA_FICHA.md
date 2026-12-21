@@ -3,9 +3,11 @@
 A ficha de combate de um NPC ou criatura é o JSON do editor de fichas do app.
 Há dois jeitos de criá-la, e um de mudá-la depois.
 
-## 1. Ameaça do sistema + ajustes (prefira este)
+## 1. Ameaça do sistema + ajustes (ficha rápida)
 
-Peça a ameaça balanceada pelo Capítulo 9 e mude só o que a torna única:
+Só quando o mestre pedir uma ficha rápida padrão: o guia monta a ficha
+inteira (seção 2), calculada por `AMEACAS.md`. A ameaça pronta do Capítulo 9
+com ajustes no que a torna única:
 
 ```json
 "ficha_ameaca": {
@@ -35,10 +37,12 @@ Peça a ameaça balanceada pelo Capítulo 9 e mude só o que a torna única:
 - A ficha de partida (antes dos ajustes) vem de `ficha_ameaca` sem
   `ajustes`; na prévia do `importar_no_mundo` dá para conferir o resultado.
 
-## 2. Ficha inteira em `dados.ficha`
+## 2. Ficha inteira em `dados.ficha` (padrão)
 
-Para algo que nenhuma classe do Capítulo 9 descreve. O que faltar ganha o
-padrão do editor; números podem vir como número (viram texto).
+A ficha completa, calculada pelas tabelas do Capítulo 9 (`AMEACAS.md`). O
+que faltar ganha o padrão do editor; números podem vir como número (viram
+texto). Teste de ataque: dados = maior entre For, Agi e Pre; DT com a conta
+na descrição.
 
 ```json
 {
@@ -55,7 +59,9 @@ padrão do editor; números podem vir como número (viram texto).
     "equipment": [{"name": "Espada longa", "type": "Arma", "desc": "Corpo a corpo"}],
     "passiveAbility": [{"name": "Ataque de Oportunidade", "desc": "Uma vez por rodada, ..."}],
     "activeAbility": [{"name": "Golpe de Espada", "action": "2 Ações",
-                       "desc": "Corpo a corpo x2 | TESTE: 3d+11 | DANO: 1d12+1d10+1 (13)"}]
+                       "desc": "Corpo a corpo x2 | TESTE: 3d+11 | DANO: 1d12+1d10+1 (13)"},
+                      {"name": "Empurrão de Escudo", "action": "1 Ação",
+                       "desc": "Adjacente | Fortitude DT 19 (16 + For 3) | Em falha, o alvo fica Caído"}]
   }
 }
 ```
