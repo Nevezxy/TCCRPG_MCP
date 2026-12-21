@@ -111,9 +111,11 @@ a cópia sai fiel ao catálogo. `ler_personagem` diz quais sistemas a ficha
 usa; busque neles primeiro.
 
 Editar o próprio manual (o livro do Sistema RPG) é só para superusuário, o
-autor: `ler_blocos_do_manual` (blocos numerados e a revisão) →
-`editar_manual` com simular=true → mostrar o antes → depois → confirmar →
-gravar. `criar_capitulo_do_manual` acrescenta um capítulo no fim. Exige a
+autor: `ler_guia_de_edicao_do_manual` (uma vez) → `ler_blocos_do_manual`
+(blocos numerados, estilos e a revisão) → `editar_manual` com simular=true
+→ mostrar o antes → depois → confirmar → gravar. Muda texto, tabelas,
+listas, destaques, colunas e o visual (fonte, cor, alinhamento, bordas,
+página). `criar_capitulo_do_manual` acrescenta um capítulo no fim. Exige a
 conexão com "Acesso completo". Nunca mude o livro sem o usuário ter pedido.
 """
 
@@ -428,7 +430,8 @@ async def _id_do_capitulo(capitulo: str) -> str:
 async def ler_blocos_do_manual(capitulo: str, inicio: int = 1, busca: str = "") -> dict[str, Any]:
     """Os blocos de texto de um capítulo do manual (parágrafos, títulos,
     código), numerados, com "onde" estão (tabela/linha/coluna, lista,
-    destaque, colunas) e a `revisao` do capítulo. É a leitura para editar com
+    destaque, colunas), o `estilo` que foge do `estilo_comum` do capítulo, a
+    `pagina` (largura e fundo da folha) e a `revisao`. É a leitura para editar com
     `editar_manual`: os números e a revisão vêm daqui. `capitulo`: id ou parte
     do título. `busca` filtra os blocos com o termo; páginas de até 150
     blocos (`proximo_inicio` diz de onde seguir)."""
@@ -448,6 +451,85 @@ def _lista(valor: list[dict[str, Any]] | str, exemplo: str) -> list[dict[str, An
     return valor
 
 
+GUIA_DE_EDICAO_DO_MANUAL = """\
+# Operações de `editar_manual`
+
+Os números de bloco e a `revisao` vêm de `ler_blocos_do_manual`; num pedido,
+todos os números são os da leitura, mesmo depois de inserções. Valores em
+português. Cor: "#rrggbb" (null tira). Borda: {"estilo": "simples", "pt": 1,
+"cor": "#000000"}, com estilo nenhuma, simples, dupla, tracejada, pontilhada,
+sulco, relevo, baixo_relevo ou alto_relevo e pt de 0.25 a 6. Em geral, null
+volta ao padrão.
+
+## Texto
+- `trocar` {procurar, por, bloco?, todas?}: trecho exato; o novo herda a
+  formatação do trecho. Sem `bloco`, procura no capítulo todo. Prefira a
+  `reescrever` para mudanças pequenas.
+- `reescrever` {bloco, texto}: o bloco inteiro; guarda fonte, cor e
+  alinhamento. `**negrito**` e `*itálico*` valem.
+- `remover` {bloco}: só com pedido explícito do usuário.
+- `titulo` {texto}: o título do capítulo.
+
+## Inserir: `inserir_depois` / `inserir_antes` {bloco, tipo, ...}
+- `paragrafo` {texto} (padrão; linha em branco separa parágrafos) e
+  `titulo` {texto, nivel 1-6}: com o estilo do vizinho.
+- `item` {texto}: item novo na lista do bloco (não um 2º parágrafo no item).
+- `lista` {itens: [...], numerada?, marcador: bolinha|circulo|quadrado|traco,
+  numeracao: 1|a|A|i|I, inicio?}.
+- `tabela` {linhas: [["Nível", "DT"], ["Fácil", 10]], cabecalho: true,
+  largura: % 1-100, alinhamento: esquerda|centro|direita, borda}.
+- `destaque` {texto, estilo: nota|dica|aviso|perigo|citacao, titulo?}.
+- `citacao` {texto}.
+- `colunas` {colunas: 2 (o texto corre entre elas) ou ["texto da 1ª",
+  "texto da 2ª"], texto?, espaco: 0-96 px, divisoria: true}: seção nova,
+  sempre na raiz do capítulo.
+- `separador` {largura: % 5-100, alinhamento: esquerda|centro|direita, borda}.
+- `quebra_de_coluna`: dentro de uma seção em colunas.
+- `fora_de`: lista|tabela|destaque|citacao|colunas, para pôr o novo do lado
+  de fora desse contêiner (ex.: um parágrafo depois da lista, não no item).
+- `agrupar_em_colunas` {de, ate, colunas, espaco?, divisoria?}: põe blocos
+  que já existem numa seção em colunas.
+
+## Visual
+- `formatar` {bloco ou blocos: [...], trecho?, todas?, ...}:
+  - no trecho ou no bloco: fonte (Arial, Inter, Georgia, Times New Roman,
+    Verdana, Courier New, Trebuchet MS, Segoe UI Emoji), tamanho (pt 6-96),
+    cor, realce, negrito, italico, sublinhado, tachado (true/false);
+  - só no bloco: alinhamento (esquerda|centro|direita|justificado), recuo
+    (níveis de 0,5", 0-10), recuo_primeira (-4 a 4), entrelinha (1-3),
+    espaco_antes / espaco_depois (pt 0-72), tipo (paragrafo|titulo) + nivel.
+- `formatar_tabela` {bloco (qualquer um dentro dela), largura, alinhamento,
+  borda, altura_da_linha (px), celulas: {alcance: celula|linha|coluna|tabela,
+  fundo, borda (os 4 lados), bordas: {topo, base, esq, dir},
+  alinhamento_vertical: topo|meio|base, margem: pt 0-20}}.
+- `formatar_lista` {bloco, numerada, marcador, numeracao, inicio}.
+- `formatar_destaque` {bloco, estilo, titulo}.
+- `formatar_colunas` {bloco, colunas 1-6, espaco, divisoria}.
+- `pagina` {largura: px 480-1600, fundo}: a folha do livro todo, não só
+  deste capítulo.
+
+## Tabelas
+- `inserir_linha` {bloco, posicao: depois|antes, celulas: [textos]}: com a
+  estrutura da linha do bloco; depois do cabeçalho, a nova é de dados.
+- `inserir_coluna` {bloco, posicao, celulas: [um texto por linha]}.
+- `remover_linha` / `remover_coluna` {bloco}: só com pedido explícito.
+Células mescladas são respeitadas: a que atravessa o lugar cresce ou
+encolhe.
+
+A leitura mostra `estilo_comum` (o mais frequente no capítulo) e, por
+bloco, só o `estilo` que difere dele; null = sem aquilo.
+"""
+
+
+@mcp.tool(annotations=LEITURA)
+async def ler_guia_de_edicao_do_manual() -> str:
+    """Todas as operações de `editar_manual`, com os campos e valores de
+    cada uma: texto, inserir (tabela, lista, item, destaque, colunas...),
+    visual (fonte, cor, alinhamento, bordas, página) e linhas/colunas de
+    tabela. Leia antes da primeira edição do manual."""
+    return GUIA_DE_EDICAO_DO_MANUAL
+
+
 @mcp.tool(
     annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
@@ -457,34 +539,32 @@ async def editar_manual(
     capitulo: str, revisao: int, operacoes: list[dict[str, Any]] | str, simular: bool = True
 ) -> dict[str, Any]:
     """Edita um capítulo do Sistema RPG (o livro de `/sistema-rpg`), tudo ou
-    nada. Só para superusuário (o autor do livro). Leia antes com
-    `ler_blocos_do_manual`: `revisao` e os números dos blocos vêm de lá, e
-    todos os números de um pedido são os dessa leitura, mesmo depois de uma
-    inserção. A diagramação (colunas, tabelas, fontes, recuos) é preservada:
-    você só mexe no texto.
+    nada: texto, estrutura (tabelas, listas, itens, destaques, colunas) e
+    visual (fonte, tamanho, cor, alinhamento, bordas, fundo e largura da
+    página). Só para superusuário (o autor do livro). Leia antes com
+    `ler_blocos_do_manual` (`revisao` e números dos blocos) e, na primeira
+    vez, `ler_guia_de_edicao_do_manual` (os campos de cada operação).
 
     [{"acao": "trocar", "procurar": "DT 15", "por": "DT 12"},
-     {"acao": "trocar", "bloco": 7, "procurar": "1d6", "por": "1d8"},
-     {"acao": "reescrever", "bloco": 12, "texto": "Novo texto com **negrito** e *itálico*."},
-     {"acao": "inserir_depois", "bloco": 12, "texto": "Parágrafo novo.\n\nOutro."},
-     {"acao": "inserir_antes", "bloco": 20, "tipo": "titulo", "nivel": 3, "texto": "Descanso"},
-     {"acao": "remover", "bloco": 31},
-     {"acao": "titulo", "texto": "Perícias e Testes"}]
+     {"acao": "inserir_depois", "bloco": 8, "tipo": "item", "texto": "Novo item"},
+     {"acao": "inserir_depois", "bloco": 12, "tipo": "tabela", "linhas": [["Nível", "DT"], ["Fácil", 10]]},
+     {"acao": "formatar", "bloco": 3, "fonte": "Georgia", "cor": "#7a1f1f", "alinhamento": "centro"},
+     {"acao": "formatar_tabela", "bloco": 14, "celulas": {"alcance": "linha", "fundo": "#eeeeee"}},
+     {"acao": "inserir_linha", "bloco": 15, "celulas": ["Difícil", "20"]}]
 
-    - `trocar`: trecho exato (copie de `ler_blocos_do_manual`); o novo herda
-      a formatação do trecho. Sem `bloco`, procura no capítulo todo; se
-      aparecer em mais de um lugar, diga o `bloco` ou mande "todas": true.
-      Prefira `trocar` a `reescrever` para mudanças pequenas.
-    - `reescrever`: o bloco inteiro; guarda fonte, cor e alinhamento.
-    - `inserir_*`: parágrafo (padrão) ou título, com o estilo do vizinho.
-      Linha em branco separa parágrafos.
-    - `remover`: tira o bloco. Só com pedido explícito do usuário (dá para
-      voltar pelo histórico de versões no site).
+    Ações: trocar, reescrever, remover, titulo, inserir_depois, inserir_antes
+    (tipo: paragrafo, titulo, item, lista, tabela, destaque, citacao, colunas,
+    separador, quebra_de_coluna), agrupar_em_colunas, formatar,
+    formatar_tabela, formatar_lista, formatar_destaque, formatar_colunas,
+    pagina, inserir_linha, inserir_coluna, remover_linha, remover_coluna.
+    Remover algo só com pedido explícito do usuário (o histórico de versões
+    do site desfaz).
 
     Com simular=true (padrão) nada é gravado: a resposta traz o antes →
-    depois de cada bloco. Mostre ao usuário e só chame com simular=false
-    depois que ele confirmar. Gravar entra no histórico de versões do
-    capítulo. Exige superusuário e conexão com "Acesso completo"."""
+    depois do texto, o que foi inserido e a formatação mudada. Mostre ao
+    usuário e só chame com simular=false depois que ele confirmar. Gravar
+    entra no histórico de versões do capítulo. Exige superusuário e conexão
+    com "Acesso completo"."""
     corpo = {"revisao": revisao, "operacoes": _lista(operacoes, '[{"acao": "trocar", ...}]')}
     return await _gravar(
         f"/sistema/ia/manual/{await _id_do_capitulo(capitulo)}/editar/", corpo, simular, "A edição do manual",
@@ -500,8 +580,8 @@ async def editar_manual(
 async def criar_capitulo_do_manual(titulo: str, texto: str, simular: bool = True) -> dict[str, Any]:
     """Capítulo novo no fim do Sistema RPG, a partir de texto: `#`, `##`...
     no começo da linha viram títulos, linha em branco separa parágrafos,
-    `**negrito**` e `*itálico*` valem. Só para superusuário. Diagramação mais
-    rica (colunas, tabelas) é no editor do site. Com simular=true (padrão)
+    `**negrito**` e `*itálico*` valem. Só para superusuário. Tabelas, listas,
+    colunas e formatação entram depois, com `editar_manual`. Com simular=true (padrão)
     nada é gravado; mostre a prévia e só grave com simular=false depois que o
     usuário confirmar. Exige conexão com "Acesso completo"."""
     return await _gravar(

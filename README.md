@@ -42,8 +42,9 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `editar_escudo_do_mestre` | Reordena os cards e conduz o combate (pôr/tirar participantes, iniciativa, PV de combate, turno, o que a mesa vê). Não mexe nas fichas dos jogadores nem dá recompensas | só com `simular=false`; exige o escopo "mesa" |
 | `ler_loja` | O catálogo da Loja (prateleiras e produtos), as últimas compras e quantos anúncios há no Comércio Livre | não |
 | `editar_loja` | Cria, muda e apaga (para a lixeira) prateleiras e produtos: preço, estoque, à venda, ícone, cor, ligação com um equipamento do Mundo ou da biblioteca. Saldos e histórico de compras nunca mudam | só com `simular=false`; exige o escopo "mesa" |
-| `ler_blocos_do_manual` | Os blocos de texto de um capítulo do manual, numerados, com onde estão (tabela, lista, colunas) e a revisão | não |
-| `editar_manual` | Troca trechos, reescreve, insere e remove blocos e renomeia um capítulo do Sistema RPG, guardando a diagramação; entra no histórico de versões. Só superusuário | só com `simular=false`; exige o escopo "mesa" |
+| `ler_blocos_do_manual` | Os blocos de texto de um capítulo do manual, numerados, com onde estão (tabela, lista, colunas), o estilo de cada um, a página e a revisão | não |
+| `ler_guia_de_edicao_do_manual` | As operações de `editar_manual` e os campos de cada uma | não |
+| `editar_manual` | Muda texto, estrutura (tabelas e suas linhas/colunas, listas e itens, destaques, citações, seções em colunas, separadores) e visual (fonte, tamanho, cor, realce, alinhamento, recuos, espaçamento, bordas, fundo das células, largura e fundo da página) de um capítulo do Sistema RPG; entra no histórico de versões. Só superusuário | só com `simular=false`; exige o escopo "mesa" |
 | `criar_capitulo_do_manual` | Capítulo novo no fim do Sistema RPG, a partir de texto com `#` para títulos. Só superusuário | só com `simular=false`; exige o escopo "mesa" |
 
 Cada poder é uma opção que **você** marca ao conectar (ou ao criar a chave):
