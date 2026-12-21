@@ -14,9 +14,10 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | Ferramenta | Faz | Grava? |
 |---|---|---|
 | `listar_campanhas` | Campanhas que a chave alcança | não |
-| `ler_arvore_do_mundo` | Todas as entidades da campanha (tipo, id, nome, pasta) e as pastas (id, nome, pasta-mãe) | não |
+| `ler_arvore_do_mundo` | Todas as entidades da campanha (tipo, id, nome, pasta) e as pastas (id, nome, pasta-mãe, ícone, cor, ordem, visibilidade) | não |
+| `listar_pastas` | As pastas do Mundo, com ícone, cor, ordem, visibilidade e quantas subpastas/entidades cada uma tem | não |
 | `buscar_no_mundo` | Busca por nome e texto | não |
-| `ler_entidade` | Todos os campos de uma entidade | não |
+| `ler_entidade` | Todos os campos de uma entidade; com tipo "pasta", a pasta e o que está nela | não |
 | `tipos_de_conexao` | Tipos de conexão que já existem ("Membro", "Contém"...) | não |
 | `ler_guia_de_criacao` | Como criar bem: fluxo, organização, escala, ameaças, itens e loot, exemplos (a skill abaixo) | não |
 | `ler_diretrizes` | Seções, campos e regras de escala de cada tipo | não |
@@ -28,12 +29,20 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `importar_personagem` | Cria um personagem seu (ficha TCC) com atributos, perícias, itens, armas, técnicas, poderes e habilidades; o que já está na biblioteca entra copiado com `{"da_biblioteca": id}` | só com `simular=false` |
 | `listar_personagens` / `ler_personagem` | Suas fichas, inteiras, com o id de cada linha | não |
 | `editar_personagem` | Muda campos, atributos, perícias, status e adiciona/altera/remove itens, armas, técnicas... e os aprimoramentos das habilidades de uma ficha sua (tudo ou nada) | só com `simular=false`; exige o escopo "fichas" |
-| `editar_mundo` | Muda campos e seções do texto, ajusta fichas de NPC/criatura, liga/desliga conexões e apaga entidades do Mundo (tudo ou nada; apagar vai para a lixeira) | só com `simular=false`; exige o escopo "edicao" |
-| `ver_lixeira` / `restaurar_da_lixeira` | O que foi apagado nos últimos 30 dias, e trazer de volta com os mesmos ids | restaurar, sim; exige o escopo "edicao" |
+| `editar_mundo` | Muda campos e seções do texto, ajusta fichas de NPC/criatura, liga/desliga conexões e apaga entidades do Mundo; renomeia, move, recolore e apaga pastas, várias de uma vez com `ids` (tudo ou nada; apagar vai para a lixeira) | só com `simular=false`; exige o escopo "edicao" |
+| `ver_lixeira` / `restaurar_da_lixeira` | O que foi apagado nos últimos 30 dias (Mundo, pastas e catálogo da Loja), e trazer de volta com os mesmos ids | restaurar, sim; exige o escopo "edicao" |
+| `ler_escudo_do_mestre` | O Escudo do Mestre: as fichas dos jogadores ao vivo, a ordem dos cards e o combate | não |
+| `editar_escudo_do_mestre` | Reordena os cards e conduz o combate (pôr/tirar participantes, iniciativa, PV de combate, turno, o que a mesa vê). Não mexe nas fichas dos jogadores nem dá recompensas | só com `simular=false`; exige o escopo "mesa" |
+| `ler_loja` | O catálogo da Loja (prateleiras e produtos), as últimas compras e quantos anúncios há no Comércio Livre | não |
+| `editar_loja` | Cria, muda e apaga (para a lixeira) prateleiras e produtos: preço, estoque, à venda, ícone, cor, ligação com um equipamento do Mundo ou da biblioteca. Saldos e histórico de compras nunca mudam | só com `simular=false`; exige o escopo "mesa" |
 
 Cada poder é uma opção que **você** marca ao conectar (ou ao criar a chave):
 "edição das suas fichas" libera `editar_personagem`; "editar e apagar no
-Mundo" libera `editar_mundo` e a restauração. Sem marcar, a chave recusa.
+Mundo" libera `editar_mundo` (pastas inclusive) e a restauração; "editar o
+Escudo do Mestre e a Loja" libera `editar_escudo_do_mestre` e `editar_loja`.
+Os degraus somam: cada um inclui os anteriores. Sem marcar, a chave recusa.
+Ler o Escudo e a Loja vale para qualquer chave, mas só para o mestre ou um
+moderador da campanha.
 **Nada se apaga de vez por aqui**: o que `editar_mundo` apaga (com as
 conexões e notas que iam junto) fica 30 dias na lixeira da campanha, que o
 mestre também vê no app. A chave não acessa conta, assinatura nem pagamento;
@@ -71,8 +80,9 @@ No TCC RPG: **Perfil → Integrações → Chaves manuais → Nova chave**.
 - **O que a chave pode fazer**: "Leitura e criação no Mundo" para criar;
   "Leitura, criação no Mundo e edição das suas fichas" para a IA também
   mexer nas suas fichas; "Tudo acima e editar/apagar no Mundo (com
-  lixeira)" para ela também mudar o que já existe; "Só leitura" se a IA só
-  vai consultar.
+  lixeira)" para ela também mudar o que já existe; "Tudo acima e editar o
+  Escudo do Mestre e o catálogo da Loja" para ela também conduzir o combate
+  e cuidar da Loja; "Só leitura" se a IA só vai consultar.
 - **Campanhas**: todas, ou só as que você escolher.
 - Copie a chave (`tccrpg_...`): ela aparece **uma vez só**. Guarde como senha.
 

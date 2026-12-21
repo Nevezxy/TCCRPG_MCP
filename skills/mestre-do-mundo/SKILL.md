@@ -107,8 +107,8 @@ Nunca grave sem confirmação. Nunca apague sem o mestre ter pedido.
 
 ## Organização (pastas)
 
-Use as pastas que a campanha já tem: `ler_arvore_do_mundo` traz o nome e o
-id de cada pasta, e o id vai em `dados.pasta`. Não crie uma pasta com o nome
+Use as pastas que a campanha já tem: `listar_pastas` (ou a árvore) traz o
+nome, o id, o ícone e a cor de cada pasta, e o id vai em `dados.pasta`. Não crie uma pasta com o nome
 de outra que já existe. Se a campanha ainda não tem organização, proponha
 esta estrutura de referência:
 
@@ -121,8 +121,11 @@ esta estrutura de referência:
 | Missões | `MISSÕES`, dentro da pasta da região onde acontecem |
 | Loot | `LOOT`, com no máximo 3 documentos: (1) índice e recompensas por criatura, (2) tabelas por rank, (3) referência de ranks e valores |
 
-Mover de pasta = `editar_mundo` com `dados.pasta`. Pasta que ficou vazia
-pode ser apagada pelo mestre no app (o conector não apaga pastas): avise.
+Mover de pasta = `editar_mundo` com `dados.pasta`. Pastas novas vão no lote
+(tipo "pasta", ver `FORMATO_DO_LOTE.md`); renomear, mover, mudar ícone/cor
+(várias de uma vez com `ids`) é `editar_mundo` com tipo "pasta". Apagar uma
+pasta só a pedido do usuário: apaga as subpastas junto e manda as entidades
+para a raiz (a prévia diz quantas), e fica na lixeira.
 
 ## Locais e escala
 
