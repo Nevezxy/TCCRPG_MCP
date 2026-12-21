@@ -42,12 +42,17 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `editar_escudo_do_mestre` | Reordena os cards e conduz o combate (pôr/tirar participantes, iniciativa, PV de combate, turno, o que a mesa vê). Não mexe nas fichas dos jogadores nem dá recompensas | só com `simular=false`; exige o escopo "mesa" |
 | `ler_loja` | O catálogo da Loja (prateleiras e produtos), as últimas compras e quantos anúncios há no Comércio Livre | não |
 | `editar_loja` | Cria, muda e apaga (para a lixeira) prateleiras e produtos: preço, estoque, à venda, ícone, cor, ligação com um equipamento do Mundo ou da biblioteca. Saldos e histórico de compras nunca mudam | só com `simular=false`; exige o escopo "mesa" |
+| `ler_blocos_do_manual` | Os blocos de texto de um capítulo do manual, numerados, com onde estão (tabela, lista, colunas) e a revisão | não |
+| `editar_manual` | Troca trechos, reescreve, insere e remove blocos e renomeia um capítulo do Sistema RPG, guardando a diagramação; entra no histórico de versões. Só superusuário | só com `simular=false`; exige o escopo "mesa" |
+| `criar_capitulo_do_manual` | Capítulo novo no fim do Sistema RPG, a partir de texto com `#` para títulos. Só superusuário | só com `simular=false`; exige o escopo "mesa" |
 
 Cada poder é uma opção que **você** marca ao conectar (ou ao criar a chave):
 "edição das suas fichas" libera `editar_personagem`, `subir_nivel`,
 `desfazer_nivel` e `ativar_modo_automatico`; "editar e apagar no
 Mundo" libera `editar_mundo` (pastas inclusive) e a restauração; "editar o
-Escudo do Mestre e a Loja" libera `editar_escudo_do_mestre` e `editar_loja`.
+Escudo do Mestre e a Loja" (o "Acesso completo") libera `editar_escudo_do_mestre`
+e `editar_loja` e, para o superusuário, `editar_manual` e
+`criar_capitulo_do_manual`.
 Os degraus somam: cada um inclui os anteriores. Sem marcar, a chave recusa.
 Ler o Escudo e a Loja vale para qualquer chave, mas só para o mestre ou um
 moderador da campanha.

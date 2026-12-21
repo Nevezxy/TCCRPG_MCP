@@ -212,12 +212,12 @@ def test_ferramentas_que_mudam_algo():
     gravam = {n for n, t in ferramentas.items() if not (t.annotations and t.annotations.read_only_hint)}
     assert gravam == {
         "importar_no_mundo", "importar_personagem", "editar_personagem", "editar_mundo", "restaurar_da_lixeira",
-        "editar_escudo_do_mestre", "editar_loja",
+        "editar_escudo_do_mestre", "editar_loja", "editar_manual", "criar_capitulo_do_manual",
         "criar_personagem_guiado", "subir_nivel", "desfazer_nivel", "ativar_modo_automatico",
     }
     destrutivas = {n for n in gravam if ferramentas[n].annotations.destructive_hint}
     assert destrutivas == {
-        "editar_personagem", "editar_mundo", "editar_escudo_do_mestre", "editar_loja",
+        "editar_personagem", "editar_mundo", "editar_escudo_do_mestre", "editar_loja", "editar_manual",
         "subir_nivel", "desfazer_nivel", "ativar_modo_automatico",
     }
     assert not any(p in n for n in ferramentas for p in ("excluir", "apagar", "deletar"))
@@ -590,3 +590,41 @@ def test_ativar_e_habilidade_tcc(api):
     assert json.loads(conta.calls.last.request.content) == {"construcao": {"nivel": 1}, "nivel_maximo": 2}
     api.post("/personagem/ia/criacao/dnd/rolar-atributos/").respond(200, json={"valores": [15], "token": "t"})
     assert chamar("rolar_atributos_dnd")["token"] == "t"
+
+
+ID_CAP = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+
+
+def test_blocos_do_manual_pelo_titulo(api):
+    api.get("/sistema/manual-rpg/").respond(200, json={"capitulos": [{"id": ID_CAP, "titulo": "Perícias e Testes"}]})
+    rota = api.get(f"/sistema/ia/manual/{ID_CAP}/blocos/").respond(200, json={"revisao": 3, "blocos": []})
+    assert chamar("ler_blocos_do_manual", capitulo="perícias", busca=" DT ")["revisao"] == 3
+    assert dict(rota.calls.last.request.url.params) == {"inicio": "1", "busca": "DT"}
+
+
+def test_editar_manual_simula_por_padrao_e_aceita_lista_em_texto(api):
+    rota = api.post(f"/sistema/ia/manual/{ID_CAP}/editar/").respond(200, json={"simulado": True, "mudancas": {}})
+    operacoes = [{"acao": "trocar", "procurar": "DT 15", "por": "DT 12"}]
+    resultado = chamar("editar_manual", capitulo=ID_CAP, revisao=3, operacoes=json.dumps(operacoes))
+    assert json.loads(rota.calls.last.request.content) == {"revisao": 3, "operacoes": operacoes, "simular": True}
+    assert "simular=false" in resultado["proximo_passo"]
+    chamar("editar_manual", capitulo=ID_CAP, revisao=3, operacoes=operacoes, simular=False)
+    assert json.loads(rota.calls.last.request.content)["simular"] is False
+
+
+def test_editar_manual_erros_voltam_campo_a_campo(api):
+    api.post(f"/sistema/ia/manual/{ID_CAP}/editar/").respond(400, json={"erros": {
+        "operacoes[0].bloco": ["Bloco 99 não existe."],
+    }})
+    with pytest.raises(ToolError, match=r"nada foi gravado[\s\S]*operacoes\[0\]\.bloco: Bloco 99"):
+        chamar("editar_manual", capitulo=ID_CAP, revisao=3, operacoes=[{"acao": "remover", "bloco": 99}])
+    with pytest.raises(ToolError, match="cortado no fim"):
+        chamar("editar_manual", capitulo=ID_CAP, revisao=3, operacoes='[{"acao": "remover", "bl')
+
+
+def test_criar_capitulo_do_manual(api):
+    rota = api.post("/sistema/ia/manual/capitulos/").respond(200, json={"simulado": True, "blocos": []})
+    chamar("criar_capitulo_do_manual", titulo="Descanso", texto="# Descanso\n\nCurto: 1 hora.")
+    assert json.loads(rota.calls.last.request.content) == {
+        "titulo": "Descanso", "texto": "# Descanso\n\nCurto: 1 hora.", "simular": True,
+    }
