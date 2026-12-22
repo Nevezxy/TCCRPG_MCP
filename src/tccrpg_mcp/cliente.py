@@ -49,11 +49,11 @@ def _mensagem(status: int, corpo: Any) -> str:
     if status == 404:
         return f"Não encontrado: {detalhe or 'confira o id.'}"
     if status == 429:
-        # Importar tem o seu balde (60/h); editar o Mundo, o Escudo e a Loja
-        # e restaurar dividem outro (120/h). A simulação conta: a mensagem
+        # Importar tem o seu balde (60/h); editar o Mundo, o Escudo e a Loja,
+        # enviar imagens e restaurar dividem outro (120/h). A simulação conta: a mensagem
         # não pode citar só um deles.
         return (
-            "Limite de requisições atingido (importar aceita 60 lotes por hora; editar o Mundo, o Escudo "
+            "Limite de requisições atingido (importar aceita 60 lotes por hora; editar o Mundo, enviar imagens, editar o Escudo "
             "e a Loja e restaurar, 120 somados; "
             "simular também conta). Espere alguns minutos antes de tentar de novo."
         )

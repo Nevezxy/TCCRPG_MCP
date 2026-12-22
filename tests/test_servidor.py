@@ -212,13 +212,15 @@ def test_ferramentas_que_mudam_algo():
     gravam = {n for n, t in ferramentas.items() if not (t.annotations and t.annotations.read_only_hint)}
     assert gravam == {
         "importar_no_mundo", "importar_personagem", "editar_personagem", "editar_mundo", "restaurar_da_lixeira",
+        "enviar_imagem", "enviar_imagem_da_ficha", "enviar_imagem_da_biblioteca",
         "editar_escudo_do_mestre", "editar_loja", "editar_manual", "criar_capitulo_do_manual",
         "criar_personagem_guiado", "subir_nivel", "desfazer_nivel", "ativar_modo_automatico",
     }
     destrutivas = {n for n in gravam if ferramentas[n].annotations.destructive_hint}
     assert destrutivas == {
-        "editar_personagem", "editar_mundo", "editar_escudo_do_mestre", "editar_loja", "editar_manual",
-        "subir_nivel", "desfazer_nivel", "ativar_modo_automatico",
+        "editar_personagem", "editar_mundo", "enviar_imagem", "enviar_imagem_da_ficha",
+        "enviar_imagem_da_biblioteca", "editar_escudo_do_mestre", "editar_loja",
+        "editar_manual", "subir_nivel", "desfazer_nivel", "ativar_modo_automatico",
     }
     assert not any(p in n for n in ferramentas for p in ("excluir", "apagar", "deletar"))
     for nome in gravam - {"restaurar_da_lixeira"}:
@@ -319,6 +321,65 @@ def test_editar_personagem_erros_por_caminho(api):
         chamar("editar_personagem", id=7, mudancas={"armas": {"alterar": [{"id": 32, "dano": "1d6"}]}})
     assert "nada foi gravado" in str(erro.value)
     assert "armas.alterar[0]: 32 não é um id" in str(erro.value)
+
+
+def test_enviar_imagem_simula_por_padrao(api):
+    rota = api.post("/campanha/3/mundo/imagem/").respond(200, json={"simulado": True, "imagem_atual": None})
+    resultado = chamar("enviar_imagem", campanha=3, tipo="npc", id=12, url="https://site.com/a.png")
+    assert json.loads(rota.calls.last.request.content) == {
+        "tipo": "npc", "id": 12, "url": "https://site.com/a.png", "simular": True,
+    }
+    assert "simular=false" in resultado["proximo_passo"]
+
+
+def test_enviar_imagem_grava_e_devolve_a_url(api):
+    rota = api.post("/campanha/3/mundo/imagem/").respond(200, json={"simulado": False, "url": "https://cdn/x.png"})
+    resultado = chamar(
+        "enviar_imagem", campanha=3, tipo="organizacao", id=4, base64="YWJj", campo="logo", simular=False
+    )
+    assert json.loads(rota.calls.last.request.content) == {
+        "tipo": "organizacao", "id": 4, "base64": "YWJj", "campo": "logo", "simular": False,
+    }
+    assert resultado == {"simulado": False, "url": "https://cdn/x.png"}
+
+
+def test_enviar_imagem_banner_ficha_e_biblioteca(api):
+    casos = [
+        ("enviar_imagem", {"campanha": 3, "tipo": "campanha"}, "/campanha/3/mundo/imagem/", {"tipo": "campanha"}),
+        ("enviar_imagem_da_ficha", {"personagem": 9, "campo": "banner"}, "/personagem/9/ia/imagem/",
+         {"parte": "personagem", "campo": "banner"}),
+        ("enviar_imagem_da_ficha", {"personagem": 9, "parte": "armas", "id": 31}, "/personagem/9/ia/imagem/",
+         {"parte": "armas", "id": 31}),
+        ("enviar_imagem_da_biblioteca", {"tipo": "armas", "id": 7}, "/sistema/ia/biblioteca/armas/7/imagem/", {}),
+    ]
+    for ferramenta, argumentos, caminho, corpo in casos:
+        rota = api.post(caminho).respond(200, json={"simulado": True})
+        chamar(ferramenta, url="https://site.com/a.png", **argumentos)
+        assert json.loads(rota.calls.last.request.content) == {
+            **corpo, "url": "https://site.com/a.png", "simular": True,
+        }
+    with pytest.raises(ToolError, match="não existe na biblioteca"):
+        chamar("enviar_imagem_da_biblioteca", tipo="../x", id=1, url="https://site.com/a.png")
+
+
+def test_enviar_imagem_erro_volta_para_a_ia(api):
+    api.post("/campanha/3/mundo/imagem/").respond(400, json={"erros": {"url": ["Endereço bloqueado."]}})
+    with pytest.raises(ToolError, match="nada foi gravado(.|\n)*url: Endereço bloqueado"):
+        chamar("enviar_imagem", campanha=3, tipo="npc", id=12, url="https://localhost/a.png")
+
+
+def test_editar_mundo_aponta_para_enviar_imagem():
+    ferramentas = {t.name: t for t in asyncio.run(servidor.mcp.list_tools())}
+    assert "enviar_imagem" in ferramentas["editar_mundo"].description
+
+
+def test_ler_entidade_traz_as_imagens_atuais(api):
+    api.get("/campanha/organizacoes/4/").respond(200, json={
+        "id": 4, "logo": "https://cdn/l.png", "logo_ajuste": {"escala": 1}, "imagem": None, "imagem_ajuste": None,
+    })
+    entidade = chamar("ler_entidade", tipo="organizacao", id=4)
+    assert entidade["imagens"] == {"logo": "https://cdn/l.png", "imagem": None}
+    assert entidade["logo"] == "https://cdn/l.png"
 
 
 def test_editar_mundo_simula_por_padrao(api):

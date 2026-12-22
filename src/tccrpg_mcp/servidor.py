@@ -5,14 +5,15 @@ Mundo de uma campanha e criar entidades nele, pela chave de integração.
 Decisões (ver `docs/PLANO_IA_MUNDO.md`, Etapa 3, no backend):
 
 - **Cada poder é um degrau que a pessoa marca ao conectar.** Ler e criar
-  (escopo "mundo"); editar as próprias fichas (`editar_personagem`, escopo
-  "fichas"); editar e apagar no Mundo, pastas inclusive (`editar_mundo`,
-  escopo "edicao"); editar o Escudo do Mestre e o catálogo da Loja
+  (escopo "mundo"); editar as próprias fichas (`editar_personagem`, `enviar_imagem_da_ficha`, escopo
+  "fichas"); editar e apagar no Mundo, pastas e imagens inclusive
+  (`editar_mundo`, `enviar_imagem`, escopo "edicao"); editar o Escudo do Mestre e o catálogo da Loja
   (`editar_escudo_do_mestre`, `editar_loja`, escopo "mesa"). Sem o degrau,
   a chave recusa a rota no backend, não aqui.
 - **Apagar no Mundo nunca é definitivo.** `editar_mundo` manda o que apaga
   para a lixeira da campanha (30 dias), e `restaurar_da_lixeira` traz de
-  volta com os mesmos ids. As ferramentas que mudam ou removem algo são as
+  volta com os mesmos ids. A exceção é a imagem trocada por
+  `enviar_imagem` e as irmãs dela: como no site, a antiga não tem lixeira. As ferramentas que mudam ou removem algo são as
   únicas marcadas como destrutivas.
 - **Toda escrita simula por padrão.** O fluxo que as instruções pedem
   é: simular → mostrar a prévia → gravar só depois do "sim" do usuário.
@@ -87,6 +88,15 @@ simular=true, mostrar o antes → depois e o que será apagado, confirmar,
 gravar. Apagar vai para a lixeira da campanha: `ver_lixeira` e
 `restaurar_da_lixeira` desfazem. Exige a permissão "editar e apagar no
 Mundo". Nunca apague sem o usuário ter pedido.
+
+Imagem de uma entidade do Mundo (retrato, token, logo, foto de um item...):
+`enviar_imagem`, por URL https ou base64, com a mesma permissão e o mesmo
+esquema simular → mostrar → confirmar → gravar. A imagem trocada não vai
+para a lixeira: confirme antes de substituir uma que já existe. O banner da
+campanha é o tipo "campanha". Fichas do usuário (foto, banner, token, itens,
+armas, poderes...): `enviar_imagem_da_ficha`, com a permissão "edição das
+suas fichas". Biblioteca do sistema: `enviar_imagem_da_biblioteca`, só
+superusuário. O manual não aceita imagens.
 
 Pastas do Mundo: `listar_pastas` (id, nome, mãe, ícone, cor, ordem, se os
 jogadores veem). Criar: `importar_no_mundo` (tipo "pasta"). Renomear, mover,
@@ -239,6 +249,10 @@ PROXIMO_PASSO_MUDANCAS = (
     "Nada foi gravado. Mostre estas mudanças (e o que seria apagado) ao usuário e, "
     "se ele confirmar, chame de novo com simular=false."
 )
+PROXIMO_PASSO_IMAGEM = (
+    "Nada foi gravado. Mostre ao usuário a imagem nova e a atual, que seria substituída sem ir para a "
+    "lixeira, e, se ele confirmar, chame de novo com simular=false."
+)
 
 
 def _pasta(p: dict[str, Any]) -> dict[str, Any]:
@@ -335,6 +349,8 @@ async def buscar_no_mundo(campanha: int, termo: str) -> list[dict[str, Any]]:
 async def ler_entidade(tipo: str, id: int) -> dict[str, Any]:
     """Todos os campos de uma entidade do Mundo (inclusive `conteudo` e a
     ficha). `tipo` é o da árvore/busca: npc, local, organizacao, criatura...
+    `imagens` traz a URL atual de cada imagem da entidade (null se vazia),
+    com o nome do `campo` que `enviar_imagem` aceita.
     Com tipo "pasta", a pasta (nome, mãe, ícone, cor, ordem, visibilidade) e
     o que está direto dentro dela: `subpastas` e `entidades`. Imagem, mapa e
     canva não são lidos por aqui."""
@@ -344,7 +360,12 @@ async def ler_entidade(tipo: str, id: int) -> dict[str, Any]:
     if caminho is None:
         validos = ", ".join([*CAMINHO_DO_TIPO, "pasta"])
         raise ToolError(f'Tipo "{tipo}" não é lido por aqui. Use um de: {validos}.')
-    return await _get(f"/campanha/{caminho}/{id}/")
+    entidade = await _get(f"/campanha/{caminho}/{id}/")
+    # O nome do campo muda com o tipo (foto, imagem, midia, logo...). Quem diz
+    # quais são imagens é a API: só elas vêm com o par `<campo>_ajuste`.
+    sufixo = "_ajuste"
+    campos = [k.removesuffix(sufixo) for k in entidade if k.endswith(sufixo)]
+    return {**entidade, "imagens": {campo: entidade[campo] for campo in campos if campo in entidade}}
 
 
 async def _ler_pasta(id: int) -> dict[str, Any]:
@@ -820,7 +841,7 @@ async def editar_mundo(campanha: int, mudancas: dict[str, Any] | str, simular: b
      "apagar": [{"tipo": "local", "id": 9}]}
 
     - `dados`: campos da entidade (os mesmos da criação). Imagens não mudam
-      por aqui.
+      por aqui: use `enviar_imagem`.
     - `secoes`: troca só aquela seção (`# Título`) do texto; null a remove;
       título que não existe vira seção nova no fim. Prefira isto a reescrever
       `dados.conteudo` inteiro.
@@ -847,6 +868,102 @@ async def editar_mundo(campanha: int, mudancas: dict[str, Any] | str, simular: b
     "editar e apagar no Mundo"."""
     mudancas = _objeto(mudancas, '{"alterar": [...], "apagar": [...]}')
     return await _gravar(f"/campanha/{campanha}/mundo/editar/", mudancas, simular, "A edição", PROXIMO_PASSO_MUDANCAS)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=True
+    )
+)
+async def enviar_imagem(
+    campanha: int, tipo: str, id: int | None = None, url: str = "", base64: str = "", campo: str = "",
+    simular: bool = True,
+) -> dict[str, Any]:
+    """Põe ou troca a imagem de uma entidade do Mundo que já existe. `tipo` e
+    `id` são os de `ler_arvore_do_mundo` (npc, local, itemcampanha,
+    armacampanha...); pasta, mapa e canva não entram. Com tipo "campanha"
+    (sem `id`), o banner da campanha. Para a ficha de um personagem, use
+    `enviar_imagem_da_ficha`.
+
+    A imagem vem em UM destes:
+    - `url`: endereço https público que devolve o arquivo da imagem (não a
+      página onde ela aparece). Prefira este.
+    - `base64`: o conteúdo do arquivo; só para imagens pequenas, porque um
+      texto grande costuma chegar cortado.
+    PNG, JPEG ou WebP, até 2 MB e 2048x2048. SVG e GIF são recusados.
+
+    `campo`: vazio usa a imagem principal do tipo. Alguns têm uma segunda:
+    npc e criatura "token", divindade "simbolo", organizacao "logo". Os nomes
+    e as URLs atuais estão em `imagens`, de `ler_entidade`. Na Loja, um
+    equipamento da campanha aparece com a imagem dele daqui.
+
+    Com simular=true (padrão) nada é gravado: a resposta traz formato,
+    dimensões, tamanho e `imagem_atual`, a que seria substituída. Mostre isso
+    ao usuário e só chame com simular=false depois que ele confirmar; aí vem
+    a `url` da imagem salva. A imagem substituída NÃO vai para a lixeira.
+    Exige ser mestre/moderador e conexão com permissão de "editar e apagar no
+    Mundo"."""
+    return await _enviar_imagem(
+        f"/campanha/{campanha}/mundo/imagem/", simular, tipo=tipo, id=id, url=url, base64=base64, campo=campo
+    )
+
+
+async def _enviar_imagem(caminho: str, simular: bool, **corpo: Any) -> Any:
+    # Vazio é "não informado": o backend escolhe a imagem principal e cobra o
+    # que faltar.
+    corpo = {k: v for k, v in corpo.items() if v not in (None, "")}
+    return await _gravar(caminho, corpo, simular, "A imagem", PROXIMO_PASSO_IMAGEM)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=True
+    )
+)
+async def enviar_imagem_da_ficha(
+    personagem: int, parte: str = "personagem", id: int | None = None, url: str = "", base64: str = "",
+    campo: str = "", simular: bool = True,
+) -> dict[str, Any]:
+    """Põe ou troca uma imagem de uma ficha do próprio usuário (TCC ou D&D).
+
+    - Do personagem (`parte` "personagem", sem `id`): `campo` "foto" (padrão),
+      "banner", "fundo" ou "token". As URLs atuais estão em `imagens`, de
+      `ler_personagem`.
+    - De uma linha: `parte` itens, armas, armaduras, tecnicas, poderes ou
+      habilidades, com o `id` dela em `ler_personagem`. O que veio da
+      biblioteca já tem a imagem do catálogo; trocar aqui muda só a ficha.
+
+    Imagem em `url` ou `base64`, limites e prévia como em `enviar_imagem`:
+    com simular=true (padrão) nada é gravado; mostre a prévia ao usuário e só
+    chame com simular=false depois que ele confirmar. A imagem substituída
+    NÃO vai para a lixeira. Exige conexão com permissão de "edição das suas
+    fichas"."""
+    return await _enviar_imagem(
+        f"/personagem/{personagem}/ia/imagem/", simular, parte=parte, id=id, url=url, base64=base64, campo=campo
+    )
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=True
+    )
+)
+async def enviar_imagem_da_biblioteca(
+    tipo: str, id: int, url: str = "", base64: str = "", simular: bool = True
+) -> dict[str, Any]:
+    """Põe ou troca a imagem de uma entrada da biblioteca do sistema, que é a
+    mesma para todas as mesas: só para superusuário. `tipo`: itens, armas,
+    armaduras, poderes ou habilidades; `id` de `buscar_na_biblioteca`. A
+    imagem atual está em `imagens`, de `ler_da_biblioteca`. Cópias que já
+    estão em fichas continuam com a imagem que tinham.
+
+    Imagem em `url` ou `base64`, limites e prévia como em `enviar_imagem`:
+    com simular=true (padrão) nada é gravado; mostre a prévia e só chame com
+    simular=false depois que o usuário confirmar. Exige a conexão com "Acesso
+    completo"."""
+    if tipo not in TIPOS_DA_BIBLIOTECA:
+        raise ToolError(f'Tipo "{tipo}" não existe na biblioteca. Use um de: {", ".join(TIPOS_DA_BIBLIOTECA)}.')
+    return await _enviar_imagem(f"/sistema/ia/biblioteca/{tipo}/{id}/imagem/", simular, url=url, base64=base64)
 
 
 @mcp.tool(annotations=LEITURA)

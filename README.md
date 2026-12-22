@@ -17,7 +17,7 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `ler_arvore_do_mundo` | Todas as entidades da campanha (tipo, id, nome, pasta) e as pastas (id, nome, pasta-mãe, ícone, cor, ordem, visibilidade) | não |
 | `listar_pastas` | As pastas do Mundo, com ícone, cor, ordem, visibilidade e quantas subpastas/entidades cada uma tem | não |
 | `buscar_no_mundo` | Busca por nome e texto | não |
-| `ler_entidade` | Todos os campos de uma entidade; com tipo "pasta", a pasta e o que está nela | não |
+| `ler_entidade` | Todos os campos de uma entidade, com a URL das imagens atuais; com tipo "pasta", a pasta e o que está nela | não |
 | `tipos_de_conexao` | Tipos de conexão que já existem ("Membro", "Contém"...) | não |
 | `ler_guia_de_criacao` | Como criar bem: fluxo, organização, escala, ameaças, itens e loot, exemplos (a skill abaixo) | não |
 | `ler_diretrizes` | Seções, campos e regras de escala de cada tipo | não |
@@ -37,6 +37,9 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `ler_regras_de_habilidade_tcc` / `calcular_habilidade_tcc` | O criador de Habilidades por pontos do TCC e a conta de uma Habilidade na ficha | não |
 | `editar_personagem` | Muda campos, atributos, perícias, status e adiciona/altera/remove itens, armas, técnicas... e os aprimoramentos das habilidades de uma ficha sua (tudo ou nada) | só com `simular=false`; exige o escopo "fichas" |
 | `editar_mundo` | Muda campos e seções do texto, ajusta fichas de NPC/criatura, liga/desliga conexões e apaga entidades do Mundo; renomeia, move, recolore e apaga pastas, várias de uma vez com `ids` (tudo ou nada; apagar vai para a lixeira) | só com `simular=false`; exige o escopo "edicao" |
+| `enviar_imagem` | Põe ou troca a imagem de uma entidade do Mundo (NPC, local, item, arma...) ou o banner da campanha, por URL https ou base64: PNG, JPEG ou WebP, até 2 MB e 2048x2048. A imagem antiga não vai para a lixeira | só com `simular=false`; exige o escopo "edicao" |
+| `enviar_imagem_da_ficha` | O mesmo para uma ficha sua: foto, banner, fundo, token e a imagem de cada item, arma, técnica, poder e habilidade | só com `simular=false`; exige o escopo "fichas" |
+| `enviar_imagem_da_biblioteca` | O mesmo para uma entrada da biblioteca do sistema. Só superusuário | só com `simular=false`; exige o escopo "mesa" |
 | `ver_lixeira` / `restaurar_da_lixeira` | O que foi apagado nos últimos 30 dias (Mundo, pastas e catálogo da Loja), e trazer de volta com os mesmos ids | restaurar, sim; exige o escopo "edicao" |
 | `ler_escudo_do_mestre` | O Escudo do Mestre: as fichas dos jogadores ao vivo, a ordem dos cards e o combate | não |
 | `editar_escudo_do_mestre` | Reordena os cards e conduz o combate (pôr/tirar participantes, iniciativa, PV de combate, turno, o que a mesa vê). Não mexe nas fichas dos jogadores nem dá recompensas | só com `simular=false`; exige o escopo "mesa" |
@@ -48,16 +51,17 @@ existe, monta o lote, **mostra a prévia** e só grava depois do seu "sim".
 | `criar_capitulo_do_manual` | Capítulo novo no fim do Sistema RPG, a partir de texto com `#` para títulos. Só superusuário | só com `simular=false`; exige o escopo "mesa" |
 
 Cada poder é uma opção que **você** marca ao conectar (ou ao criar a chave):
-"edição das suas fichas" libera `editar_personagem`, `subir_nivel`,
+"edição das suas fichas" libera `editar_personagem`, `enviar_imagem_da_ficha`, `subir_nivel`,
 `desfazer_nivel` e `ativar_modo_automatico`; "editar e apagar no
-Mundo" libera `editar_mundo` (pastas inclusive) e a restauração; "editar o
+Mundo" libera `editar_mundo` (pastas inclusive), `enviar_imagem` e a restauração; "editar o
 Escudo do Mestre e a Loja" (o "Acesso completo") libera `editar_escudo_do_mestre`
-e `editar_loja` e, para o superusuário, `editar_manual` e
-`criar_capitulo_do_manual`.
+e `editar_loja` e, para o superusuário, `editar_manual`,
+`criar_capitulo_do_manual` e `enviar_imagem_da_biblioteca`.
 Os degraus somam: cada um inclui os anteriores. Sem marcar, a chave recusa.
 Ler o Escudo e a Loja vale para qualquer chave, mas só para o mestre ou um
 moderador da campanha.
-**Nada se apaga de vez por aqui**: o que `editar_mundo` apaga (com as
+**Nenhuma entidade se apaga de vez por aqui** (só a imagem trocada, como
+no site): o que `editar_mundo` apaga (com as
 conexões e notas que iam junto) fica 30 dias na lixeira da campanha, que o
 mestre também vê no app. A chave não acessa conta, assinatura nem pagamento;
 fichas de outros jogadores, de D&D ou arquivadas pelo plano não se editam.
