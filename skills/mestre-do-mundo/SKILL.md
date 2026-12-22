@@ -14,11 +14,13 @@ pelas ferramentas do conector **TCC RPG**:
 - regras e catálogo: `listar_capitulos_do_manual`, `ler_manual`,
   `listar_sistemas`, `buscar_na_biblioteca`, `ler_da_biblioteca`;
 - gravar: `importar_no_mundo` (criar), `editar_mundo` (mudar, ligar, apagar),
+  `enviar_imagem` (a imagem de uma entidade ou o banner da campanha),
   `ver_lixeira` / `restaurar_da_lixeira`;
 - fichas de jogador: `ler_regras_de_criacao`, `ver_escolhas_da_criacao`,
   `criar_personagem_guiado`, `ver_proximo_nivel`, `subir_nivel`,
   `desfazer_nivel`, `ativar_modo_automatico`, `importar_personagem`,
-  `listar_personagens`, `ler_personagem`, `editar_personagem`.
+  `listar_personagens`, `ler_personagem`, `editar_personagem`,
+  `enviar_imagem_da_ficha`.
 
 **Sem o conector** a skill também funciona: veja "Sem o conector" no fim.
 
@@ -277,7 +279,12 @@ confirmar, gravar. Exige a permissão "editar e apagar no Mundo".
   duplicado. Reescrever `conteudo` inteiro arrisca apagar o que o mestre
   escreveu; só faça se ele pedir. Dentro da seção, subtítulos são `##`.
 - Relações (`localizacao`, `lider_npc`, `pasta`...) recebem o id de algo da
-  mesma campanha. Imagens não mudam por aqui.
+  mesma campanha. Imagens não mudam por aqui: use `enviar_imagem`.
+- `enviar_imagem`: uma entidade por vez, com a `url` https do arquivo da
+  imagem (ou `base64`, se for pequena). PNG, JPEG ou WebP, até 2 MB e
+  2048x2048. Tipo "campanha" (sem `id`) é o banner. A imagem substituída não
+  vai para a lixeira: se `imagem_atual` vier preenchida na prévia, avise o
+  mestre antes de gravar.
 - Ficha de NPC/criatura que já existe: `ajustes_ficha` muda só o pedido
   (`substituir` / `adicionar` / `remover`); a prévia lista cada mudança. Se a
   ficha tiver algo fora do padrão do editor, os ajustes são recusados: mande
